@@ -1,0 +1,461 @@
+package com.bykite.islecraft.islecore
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+class IsleCoreTest {
+
+    @Test
+    fun `01 grid bounds immutability and counting`() {
+        val empty = IsleGrid.empty()
+        assertEquals(0, empty.countNonEmpty())
+        assertEquals(CellType.EMPTY, empty.get(-1, 0, 0))
+        assertEquals(CellType.EMPTY, empty.get(10, 0, 0))
+        assertEquals(CellType.EMPTY, empty.get(0, 6, 0))
+
+        val g1 = empty.withCell(3, 0, 4, CellType.STONE)
+        assertEquals(0, empty.countNonEmpty()) // immutable
+        assertEquals(1, g1.countNonEmpty())
+        assertEquals(CellType.STONE, g1.get(3, 0, 4))
+
+        // Out-of-bounds write is a safe no-op
+        assertSame(g1, g1.withCell(99, 0, 0, CellType.HOUSE))
+        // Writing same value returns same instance
+        assertSame(g1, g1.withCell(3, 0, 4, CellType.STONE))
+
+        val g2 = g1.withCell(3, 0, 4, CellType.EMPTY)
+        assertEquals(0, g2.countNonEmpty())
+    }
+
+    @Test
+    fun `02 rule 1 floating rock cone hangs deeper at island interior than outer rim`() {
+        // 3x3 stone square on L0: center (4,0,4) has inwardDepth=2, rim (3,0,3) has inwardDepth=1
+        var grid = IsleGrid.empty()
+        for (z in 3..5) for (x in 3..5) {
+            grid = grid.withCell(x, 0, z, CellType.STONE)
+        }
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.FLOATING_ROCK_CONE in res.metrics.activeRules)
+        assertEquals(9, res.metrics.floatingRockCount)
+
+        val rockMesh = res.bucket(MaterialBucket.ROCK)
+        assertFalse(rockMesh.isEmpty)
+        var minY = Float.POSITIVE_INFINITY
+        for (i in 1 until rockMesh.positions.size step 3) {
+            if (rockMesh.positions[i] < minY) minY = rockMesh.positions[i]
+        }
+        assertTrue("Floating rock cones must hang well below y=0, got minY=$minY", minY < -IsleSpec.CELL_SIZE * 1.4f)
+    }
+
+    @Test
+    fun `03 rule 2 water embankment wraps canal borders with stone curbs`() {
+        val grid = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.WATER)
+            .withCell(3, 0, 4, CellType.HOUSE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.WATER_EMBANKMENT in res.metrics.activeRules)
+        assertFalse(res.bucket(MaterialBucket.WATER).isEmpty)
+        assertFalse(res.bucket(MaterialBucket.WALL).isEmpty)
+        assertEquals(1, res.metrics.waterfrontHouseCount)
+    }
+
+    @Test
+    fun `04 rule 3A explicit stone over water becomes elevated arch bridge`() {
+        val grid = IsleGrid.empty()
+            .withCell(3, 0, 4, CellType.STONE)
+            .withCell(4, 0, 4, CellType.WATER)
+            .withCell(5, 0, 4, CellType.STONE)
+            .withCell(4, 1, 4, CellType.STONE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.WATER_ARCH_BRIDGE in res.metrics.activeRules)
+        assertEquals(1, res.metrics.archBridgeCount)
+        assertTrue(res.metrics.lanternCount >= 2)
+        assertFalse(res.bucket(MaterialBucket.WOOD).isEmpty)
+        assertFalse(res.bucket(MaterialBucket.GLOW).isEmpty)
+    }
+
+    @Test
+    fun `05 rule 3B canal flanked by opposite banks automatically evolves arch bridge`() {
+        val grid = IsleGrid.empty()
+            .withCell(3, 0, 4, CellType.HOUSE)
+            .withCell(4, 0, 4, CellType.WATER)
+            .withCell(5, 0, 4, CellType.STONE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.WATER_ARCH_BRIDGE in res.metrics.activeRules)
+        assertEquals(1, res.metrics.archBridgeCount)
+        assertEquals(1, res.metrics.waterCount) // water preserved underneath!
+    }
+
+    @Test
+    fun `06 rule 3 straight multi-cell canal spaces automatic bridges gracefully`() {
+        var grid = IsleGrid.empty()
+        for (z in 2..5) {
+            grid = grid
+                .withCell(3, 0, z, CellType.STONE)
+                .withCell(4, 0, z, CellType.WATER)
+                .withCell(5, 0, z, CellType.STONE)
+        }
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(
+            "4-cell straight canal should spawn 2 spaced bridges (not 4 wall-to-wall), got ${res.metrics.archBridgeCount}",
+            res.metrics.archBridgeCount in 2..2,
+        )
+    }
+
+    @Test
+    fun `07 rule 4 isolated elevated stone terrace automatically sprouts cliff pavilion`() {
+        val grid = IsleGrid.empty()
+            .withCell(5, 0, 5, CellType.STONE)
+            .withCell(5, 1, 5, CellType.STONE)
+            .withCell(5, 2, 5, CellType.STONE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.CLIFF_PAVILION in res.metrics.activeRules)
+        assertEquals(1, res.metrics.evolvedPavilionCount)
+        assertEquals(1, res.metrics.highPavilionCount)
+        assertFalse(res.bucket(MaterialBucket.ROOF).isEmpty)
+        assertFalse(res.bucket(MaterialBucket.WOOD).isEmpty)
+        assertFalse(res.bucket(MaterialBucket.GLOW).isEmpty)
+    }
+
+    @Test
+    fun `08 rule 4 explicit pavilion builds double-tier roof and central lantern`() {
+        val grid = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.STONE)
+            .withCell(4, 1, 4, CellType.PAVILION)
+        val res = IsleGrammarEngine.build(grid)
+        assertEquals(1, res.metrics.pavilionCount)
+        assertEquals(1, res.metrics.evolvedPavilionCount)
+        assertTrue(res.metrics.lanternCount >= 1)
+        assertTrue(res.bucket(MaterialBucket.ROOF).triangleCount >= 40)
+    }
+
+    @Test
+    fun `09 rule 5 water pavilion at y1 over water grows cedar stilts`() {
+        val grid = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.WATER)
+            .withCell(4, 1, 4, CellType.PAVILION)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.WATER_PAVILION_STILTS in res.metrics.activeRules)
+        assertEquals(1, res.metrics.waterStiltCount)
+    }
+
+    @Test
+    fun `10 rule 6 connected houses merge roofs into continuous ridge`() {
+        val grid = IsleGrid.empty()
+            .withCell(3, 0, 4, CellType.HOUSE)
+            .withCell(4, 0, 4, CellType.HOUSE)
+            .withCell(5, 0, 4, CellType.HOUSE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.CONNECTED_EAVES_ROOF in res.metrics.activeRules)
+        assertEquals(3, res.metrics.connectedRoofCount)
+    }
+
+    @Test
+    fun `11 rule 7 connected house row sprouts stepped horse-head gables at both ends`() {
+        val grid = IsleGrid.empty()
+            .withCell(3, 0, 4, CellType.HOUSE)
+            .withCell(4, 0, 4, CellType.HOUSE)
+            .withCell(5, 0, 4, CellType.HOUSE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.HORSE_HEAD_GABLE in res.metrics.activeRules)
+        assertEquals(2, res.metrics.horseHeadGableCount)
+    }
+
+    @Test
+    fun `12 rule 8 stacked multi-story house adds waist skirt eave and suppresses lower roof`() {
+        val grid = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.HOUSE)
+            .withCell(4, 1, 4, CellType.HOUSE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.MULTI_STORY_CORRIDOR in res.metrics.activeRules)
+        assertEquals(2, res.metrics.maxStoryLevel)
+        assertEquals(8, res.metrics.windowCount) // 4 exposed walls per story
+    }
+
+    @Test
+    fun `13 rule 9 glowing lattice windows appear only on exposed house exteriors`() {
+        val single = IsleGrammarEngine.build(IsleGrid.empty().withCell(4, 0, 4, CellType.HOUSE))
+        assertEquals(4, single.metrics.windowCount)
+
+        val pair = IsleGrammarEngine.build(
+            IsleGrid.empty()
+                .withCell(4, 0, 4, CellType.HOUSE)
+                .withCell(5, 0, 4, CellType.HOUSE),
+        )
+        assertEquals(6, pair.metrics.windowCount) // shared interior wall has no windows!
+        assertTrue(EvolutionRule.GLOWING_LATTICE_WINDOWS in pair.metrics.activeRules)
+    }
+
+    @Test
+    fun `14 rule 10 waterfront house hangs warm lanterns under eaves`() {
+        val grid = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.HOUSE)
+            .withCell(5, 0, 4, CellType.WATER)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.EAVE_LANTERNS in res.metrics.activeRules)
+        assertTrue(res.metrics.lanternCount >= 1)
+    }
+
+    @Test
+    fun `15 rule 11 courtyard stone plaza adds cliff balustrades`() {
+        val grid = IsleGrid.empty().withCell(4, 0, 4, CellType.STONE)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.COURTYARD_STONE_PLAZA in res.metrics.activeRules)
+        assertFalse(res.bucket(MaterialBucket.WALL).isEmpty)
+        assertFalse(res.bucket(MaterialBucket.WOOD).isEmpty)
+    }
+
+    @Test
+    fun `16 rule 12 tree near water evolves into leaning weeping willow`() {
+        val grid = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.TREE)
+            .withCell(5, 0, 4, CellType.WATER)
+        val res = IsleGrammarEngine.build(grid)
+        assertTrue(EvolutionRule.SCULPTED_CANOPY_TREE in res.metrics.activeRules)
+        assertEquals(1, res.metrics.willowTreeCount)
+        assertFalse(res.bucket(MaterialBucket.FOLIAGE).isEmpty)
+        assertFalse(res.bucket(MaterialBucket.WOOD).isEmpty)
+    }
+
+    @Test
+    fun `17 empty grid produces safe non-empty fallback buffers for all 7 buckets`() {
+        val res = IsleGrammarEngine.build(IsleGrid.empty())
+        assertEquals(7, res.buckets.size)
+        assertEquals(0, res.metrics.totalOccupied)
+        assertEquals(0, res.metrics.totalTriangles)
+        for (bucket in MaterialBucket.entries) {
+            val mesh = res.bucket(bucket)
+            assertTrue(mesh.isEmpty)
+            assertEquals(9, mesh.safePositions().size)
+            assertEquals(9, mesh.safeNormals().size)
+            assertEquals(6, mesh.safeUvs().size)
+            assertEquals(3, mesh.safeTriangleIndices().size)
+        }
+    }
+
+    @Test
+    fun `18 all 4 presets produce valid unit normals finite coords and valid indices across 7 buckets`() {
+        for (preset in IslePresets.all) {
+            val res = IsleGrammarEngine.build(preset.grid)
+            assertTrue("${preset.id} should have >= 2000 tris, got ${res.metrics.totalTriangles}", res.metrics.totalTriangles >= 2000)
+            assertTrue("${preset.id} should stay <= 22000 tris, got ${res.metrics.totalTriangles}", res.metrics.totalTriangles <= 22000)
+
+            for (bucket in MaterialBucket.entries) {
+                val m = res.bucket(bucket)
+                assertEquals("${preset.id}/${bucket.id} pos/norm mismatch", m.positions.size, m.normals.size)
+                assertEquals("${preset.id}/${bucket.id} uv count mismatch", m.vertexCount * 2, m.uvs.size)
+                assertEquals(0, m.triangleIndices.size % 3)
+
+                for (v in m.positions) assertFalse("NaN/Inf in positions", v.isNaN() || v.isInfinite())
+                for (u in m.uvs) assertFalse("NaN/Inf in uvs", u.isNaN() || u.isInfinite())
+                for (idx in m.triangleIndices) {
+                    assertTrue("Index out of bounds: $idx >= ${m.vertexCount}", idx in 0 until m.vertexCount)
+                }
+                for (i in 0 until m.vertexCount) {
+                    val nx = m.normals[i * 3]
+                    val ny = m.normals[i * 3 + 1]
+                    val nz = m.normals[i * 3 + 2]
+                    val len = sqrt(nx * nx + ny * ny + nz * nz)
+                    assertTrue("Non-unit normal length=$len in ${preset.id}/${bucket.id}", abs(len - 1f) < 0.02f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `19 misty jiangnan day 1 hero preset activates core showcase architecture`() {
+        val res = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        val m = res.metrics
+        assertTrue("Expected >= 2 arch bridges, got ${m.archBridgeCount}", m.archBridgeCount >= 2)
+        assertTrue("Expected >= 2 pavilions, got ${m.evolvedPavilionCount}", m.evolvedPavilionCount >= 2)
+        assertTrue("Expected connected roofs, got ${m.connectedRoofCount}", m.connectedRoofCount >= 6)
+        assertTrue("Expected horse-head gables, got ${m.horseHeadGableCount}", m.horseHeadGableCount >= 2)
+        assertTrue("Expected glowing windows, got ${m.windowCount}", m.windowCount >= 20)
+        assertTrue("Expected lanterns, got ${m.lanternCount}", m.lanternCount >= 10)
+        assertTrue("Expected water stilts on lakeside pavilion, got ${m.waterStiltCount}", m.waterStiltCount >= 1)
+        assertTrue("Expected all 7 buckets non-empty", MaterialBucket.entries.all { !res.bucket(it).isEmpty })
+    }
+
+    @Test
+    fun `20 all 3 styles x 3 times resolve with night emissive boost and distinct palettes`() {
+        for (style in IsleStyle.entries) {
+            val day = IsleThemeResolver.resolve(style, TimeOfDay.DAY)
+            val dusk = IsleThemeResolver.resolve(style, TimeOfDay.DUSK)
+            val night = IsleThemeResolver.resolve(style, TimeOfDay.NIGHT)
+
+            assertEquals(7, day.buckets.size)
+            assertTrue(night.lights.glowEmissiveScale > dusk.lights.glowEmissiveScale)
+            assertTrue(dusk.lights.glowEmissiveScale > day.lights.glowEmissiveScale)
+            assertTrue(day.lights.keyIntensity > night.lights.keyIntensity)
+            assertTrue(night.lights.villageGlowIntensity > day.lights.villageGlowIntensity)
+        }
+        val jnRoof = IsleThemeResolver.resolve(IsleStyle.JIANGNAN, TimeOfDay.DAY).buckets.getValue(MaterialBucket.ROOF).stop0
+        val azRoof = IsleThemeResolver.resolve(IsleStyle.AZURE_ISLE, TimeOfDay.DAY).buckets.getValue(MaterialBucket.ROOF).stop0
+        assertNotEquals("Azure Isle roof must differ visually from Jiangnan roof", jnRoof, azRoof)
+    }
+
+    @Test
+    fun `21 poetic building cards evaluate accurately across empty and rich islands`() {
+        assertEquals(8, PoeticCards.all.size)
+        val emptyStatuses = PoeticCards.evaluateAll(IsleGrammarEngine.build(IsleGrid.empty()).metrics)
+        assertEquals(0, emptyStatuses.count { it.completed })
+
+        val jiangnanStatuses = PoeticCards.evaluateAll(IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid).metrics)
+        assertTrue(
+            "Misty Jiangnan should unlock at least 5 poetic cards, unlocked ${jiangnanStatuses.count { it.completed }}",
+            jiangnanStatuses.count { it.completed } >= 5,
+        )
+
+        val cloudStatuses = PoeticCards.evaluateAll(IsleGrammarEngine.build(IslePresets.CLOUD_PAVILIONS.grid).metrics)
+        assertTrue(cloudStatuses.first { it.card.id == "tiered_courtyard" }.completed)
+        assertTrue(cloudStatuses.first { it.card.id == "cliff_sky_pavilion" }.completed)
+    }
+
+    @Test
+    fun `22 undo redo history handles commit undo redo branch truncation and capacity`() {
+        val g0 = IsleGrid.empty()
+        val history = IsleHistory(g0, maxUndoDepth = 3)
+        assertFalse(history.canUndo)
+        assertFalse(history.canRedo)
+
+        val g1 = g0.withCell(0, 0, 0, CellType.STONE)
+        val g2 = g1.withCell(1, 0, 0, CellType.WATER)
+        val g3 = g2.withCell(2, 0, 0, CellType.HOUSE)
+        val g4 = g3.withCell(3, 0, 0, CellType.TREE)
+
+        assertFalse(history.commit(g0)) // identical no-op
+        assertTrue(history.commit(g1))
+        assertTrue(history.commit(g2))
+        assertTrue(history.commit(g3))
+        assertTrue(history.commit(g4))
+        assertEquals(3, history.undoDepth) // bounded at 3
+
+        assertEquals(g3, history.undo())
+        assertEquals(g2, history.undo())
+        assertTrue(history.canRedo)
+        assertEquals(g3, history.redo())
+
+        // New edit clears redo stack
+        val gBranch = g3.withCell(4, 0, 0, CellType.PAVILION)
+        assertTrue(history.commit(gBranch))
+        assertFalse(history.canRedo)
+        assertEquals(gBranch, history.current)
+    }
+
+    @Test
+    fun `23 isle json export and import performs lossless round trip`() {
+        val original = IsleBlueprint(
+            name = "烟雨江南测试岛",
+            style = IsleStyle.MOUNTAIN_TOWN,
+            timeOfDay = TimeOfDay.NIGHT,
+            grid = IslePresets.MISTY_JIANGNAN.grid,
+        )
+        val json = IsleExporter.exportJson(original)
+        assertTrue(json.contains("\"schemaVersion\": 1"))
+        assertTrue(json.contains("\"mountain_town\""))
+
+        val parsed = IsleExporter.importJson(json)
+        assertTrue("Import failed: ${parsed.exceptionOrNull()}", parsed.isSuccess)
+        val restored = parsed.getOrThrow()
+        assertEquals(original.name, restored.name)
+        assertEquals(original.style, restored.style)
+        assertEquals(original.timeOfDay, restored.timeOfDay)
+        assertEquals(original.grid, restored.grid)
+    }
+
+    @Test
+    fun `24 isle json import gracefully rejects corrupt json and tolerates partial fields`() {
+        assertTrue(IsleExporter.importJson("{not valid json").isFailure)
+        assertTrue(IsleExporter.importJson("{\"schemaVersion\": 0}").isFailure)
+
+        val partial = IsleExporter.importJson("{\"cells\":[{\"x\":4,\"y\":0,\"z\":4,\"type\":\"house\"},{\"x\":99,\"y\":0,\"z\":0,\"type\":\"stone\"}]}")
+        assertTrue(partial.isSuccess)
+        val bp = partial.getOrThrow()
+        assertEquals(1, bp.grid.countNonEmpty())
+        assertEquals(CellType.HOUSE, bp.grid.get(4, 0, 4))
+    }
+
+    @Test
+    fun `25 wavefront obj export emits valid groups and in-range 1-based face indices`() {
+        val res = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        val obj = IsleExporter.exportObj(res, "MistyJiangnan")
+
+        var vLines = 0
+        var fLines = 0
+        val groups = mutableSetOf<String>()
+        for (line in obj.lineSequence()) {
+            when {
+                line.startsWith("g ") -> groups.add(line.removePrefix("g ").trim())
+                line.startsWith("v ") -> vLines++
+                line.startsWith("f ") -> {
+                    fLines++
+                    val parts = line.removePrefix("f ").trim().split(' ')
+                    assertEquals(3, parts.size)
+                    for (p in parts) {
+                        val vi = p.substringBefore('/').toInt()
+                        assertTrue("OBJ vertex index out of range: $vi", vi in 1..res.metrics.totalVertices)
+                    }
+                }
+            }
+        }
+        assertEquals(7, groups.size)
+        assertEquals(res.metrics.totalVertices, vLines)
+        assertEquals(res.metrics.totalTriangles, fLines)
+    }
+
+    @Test
+    fun `26 ascii stl export matches exact triangle count and valid solid envelope`() {
+        val res = IsleGrammarEngine.build(IslePresets.CLOUD_PAVILIONS.grid)
+        val stl = IsleExporter.exportStl(res, "Cloud Pavilions!")
+        val lines = stl.lines().filter { it.isNotBlank() }
+
+        assertTrue(lines.first().startsWith("solid Cloud_Pavilions_"))
+        assertTrue(lines.last().startsWith("endsolid Cloud_Pavilions_"))
+
+        val facetCount = lines.count { it.trimStart().startsWith("facet normal ") }
+        val vertexCount = lines.count { it.trimStart().startsWith("vertex ") }
+        assertEquals(res.metrics.totalTriangles, facetCount)
+        assertEquals(res.metrics.totalTriangles * 3, vertexCount)
+    }
+
+    @Test
+    fun `27 clicking new cell next to canal dynamically triggers arch bridge evolution`() {
+        // Start with water + one bank -> no bridge yet
+        val before = IsleGrid.empty()
+            .withCell(3, 0, 4, CellType.HOUSE)
+            .withCell(4, 0, 4, CellType.WATER)
+        val resBefore = IsleGrammarEngine.build(before)
+        assertEquals(0, resBefore.metrics.archBridgeCount)
+
+        // Single user click adds opposite STONE bank -> bridge springs up automatically!
+        val after = before.withCell(5, 0, 4, CellType.STONE)
+        val resAfter = IsleGrammarEngine.build(after)
+        assertEquals(1, resAfter.metrics.archBridgeCount)
+        assertTrue(resAfter.metrics.totalTriangles > resBefore.metrics.totalTriangles)
+    }
+
+    @Test
+    fun `28 performance benchmark steady-state full 7-bucket rebuild stays well under 12 ms`() {
+        val grid = IslePresets.MISTY_JIANGNAN.grid
+        // Warmup JIT
+        repeat(5) { IsleGrammarEngine.build(grid) }
+
+        val runs = 20
+        var totalMs = 0.0
+        var lastResult: IsleBuildResult? = null
+        repeat(runs) {
+            val r = IsleGrammarEngine.build(grid)
+            totalMs += r.metrics.buildTimeMs
+            lastResult = r
+        }
+        val avgMs = totalMs / runs
+        val m = checkNotNull(lastResult).metrics
+        println(
+            "IsleCore Benchmark [MISTY_JIANGNAN]: avg=%.2f ms | verts=%d | tris=%d | bridges=%d | pavilions=%d | lanterns=%d"
+                .format(avgMs, m.totalVertices, m.totalTriangles, m.archBridgeCount, m.evolvedPavilionCount, m.lanternCount),
+        )
+        assertTrue("Average 7-bucket rebuild took %.2f ms (target < 12 ms)".format(avgMs), avgMs < 12.0)
+    }
+}
