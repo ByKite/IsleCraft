@@ -475,10 +475,12 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
 
     // 2.5s auto-dismissing Oriental seal EvolutionToast on the 3D floating plaque
     LaunchedEffect(state.evolutionToastRevision) {
-        if (state.evolutionToastRevision > 0L && state.evolutionToast != null) {
+        val rev = state.evolutionToastRevision
+        if (rev > 0L && state.evolutionToast != null) {
             toastVisible = true
             delay(2500L)
             toastVisible = false
+            IsleCraftStore.dismissEvolutionToast(rev)
         } else {
             toastVisible = false
         }

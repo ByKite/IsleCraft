@@ -187,7 +187,16 @@ object IsleCraftStore {
             renderBuildResult = restoredRender,
             meshRevision = if (restoreMesh) prev.meshRevision + 1L else prev.meshRevision,
             meshQueuedNanoTime = if (restoreMesh) System.nanoTime() else prev.meshQueuedNanoTime,
+            evolutionToast = null,
+            evolutionToastRevision = prev.evolutionToastRevision + 1L,
         )
+    }
+
+    fun dismissEvolutionToast(revision: Long) {
+        val cur = _uiState.value
+        if (cur.evolutionToastRevision == revision && cur.evolutionToast != null) {
+            _uiState.value = cur.copy(evolutionToast = null)
+        }
     }
 
     fun stopTimelapseIfRunning() {
@@ -233,6 +242,7 @@ object IsleCraftStore {
             Log.i(TAG, "event=evolution_toast badge=${toast.badgeZh} headline=${toast.headlineZh} cue=${toast.soundCue.name}")
         }
 
+        val toastChanged = toast != null || prevState.evolutionToast != null
         _uiState.value = prevState.copy(
             islandName = snapshot.islandName,
             activePresetId = snapshot.activePresetId,
@@ -244,8 +254,8 @@ object IsleCraftStore {
             themeRevision = if (themeChanged) prevState.themeRevision + 1L else prevState.themeRevision,
             style = snapshot.style,
             timeOfDay = snapshot.timeOfDay,
-            evolutionToast = toast ?: prevState.evolutionToast,
-            evolutionToastRevision = if (toast != null) prevState.evolutionToastRevision + 1L else prevState.evolutionToastRevision,
+            evolutionToast = toast,
+            evolutionToastRevision = if (toastChanged) prevState.evolutionToastRevision + 1L else prevState.evolutionToastRevision,
             cursor = cursor ?: prevState.cursor,
             cursorRevision = if (cursor != null) prevState.cursorRevision + 1L else prevState.cursorRevision,
             newlyLitRules = diff.newlyActivatedRules,
@@ -514,6 +524,8 @@ object IsleCraftStore {
                     renderBuildResult = finalRender,
                     meshRevision = doneState.meshRevision + 1L,
                     meshQueuedNanoTime = System.nanoTime(),
+                    evolutionToast = null,
+                    evolutionToastRevision = doneState.evolutionToastRevision + 1L,
                     lastActionNote = "筑境生长回放完成（${frames.size} 阶段 · ${doneState.buildResult.metrics.totalTriangles} 面）",
                 )
                 Log.i(TAG, "event=timelapse_done frames=${frames.size}")
@@ -540,6 +552,7 @@ object IsleCraftStore {
     fun setStyle(style: IsleStyle) {
         val prev = _uiState.value
         if (prev.style == style) return
+        history.updateCurrent { it.copy(style = style) }
         IsleSoundEngine.play(SoundCue.ROOF_EAVE)
         _uiState.value = prev.copy(
             style = style,
@@ -552,6 +565,7 @@ object IsleCraftStore {
     fun setTimeOfDay(time: TimeOfDay) {
         val prev = _uiState.value
         if (prev.timeOfDay == time) return
+        history.updateCurrent { it.copy(timeOfDay = time) }
         val toast = if (time == TimeOfDay.NIGHT) {
             EvolutionToast(
                 badgeZh = "月夜启灯",
@@ -563,12 +577,13 @@ object IsleCraftStore {
         } else {
             null
         }
+        val toastChanged = toast != null || prev.evolutionToast != null
         IsleSoundEngine.play(if (time == TimeOfDay.NIGHT) SoundCue.NIGHT_WINDCHIME else SoundCue.PAVILION_CHIME)
         _uiState.value = prev.copy(
             timeOfDay = time,
             themeRevision = prev.themeRevision + 1L,
-            evolutionToast = toast ?: prev.evolutionToast,
-            evolutionToastRevision = if (toast != null) prev.evolutionToastRevision + 1L else prev.evolutionToastRevision,
+            evolutionToast = toast,
+            evolutionToastRevision = if (toastChanged) prev.evolutionToastRevision + 1L else prev.evolutionToastRevision,
             lastActionNote = when (time) {
                 TimeOfDay.DAY -> "切换天光：清朗白昼"
                 TimeOfDay.DUSK -> "切换天光：琥珀暮色 · 廊檐初明"
@@ -604,6 +619,8 @@ object IsleCraftStore {
                 themeRevision = prev.themeRevision + 1L,
                 style = preset.recommendedStyle,
                 timeOfDay = preset.recommendedTime,
+                evolutionToast = null,
+                evolutionToastRevision = prev.evolutionToastRevision + 1L,
                 newlyLitRules = emptySet(),
                 cardStatuses = PoeticCards.evaluateAll(rebuilt.metrics),
                 lastActionNote = "已载入预设「${preset.titleZh}」· ${rebuilt.metrics.archBridgeCount} 拱桥 / ${rebuilt.metrics.evolvedPavilionCount} 亭阁",

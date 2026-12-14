@@ -967,6 +967,45 @@ class IsleCoreTest {
     }
 
     @Test
+    fun `34 atmosphere updateCurrent preserves user style and time across subsequent voxel edit undo`() {
+        val jn = IslePresets.MISTY_JIANGNAN
+        val base = IsleSnapshot(jn.grid, jn.id, jn.titleZh, IsleStyle.JIANGNAN, TimeOfDay.DAY)
+        val hist = IsleSnapshotHistory(base)
+
+        // User switches atmosphere to Azure Night without burning an undo step
+        hist.updateCurrent { it.copy(timeOfDay = TimeOfDay.NIGHT) }
+        hist.updateCurrent { it.copy(style = IsleStyle.AZURE_ISLE) }
+        assertFalse(hist.canUndo)
+
+        // User places a stone voxel and then clicks Undo
+        val edited = hist.current.copy(grid = hist.current.grid.withCell(0, 0, 0, CellType.STONE))
+        assertTrue(hist.commit(edited))
+        val undone = checkNotNull(hist.undo())
+        assertEquals(jn.grid, undone.grid)
+        assertEquals("Undo must preserve chosen Azure style", IsleStyle.AZURE_ISLE, undone.style)
+        assertEquals("Undo must preserve chosen Night time", TimeOfDay.NIGHT, undone.timeOfDay)
+        val redone = checkNotNull(hist.redo())
+        assertEquals(CellType.STONE, redone.grid.get(0, 0, 0))
+        assertEquals(IsleStyle.AZURE_ISLE, redone.style)
+        assertEquals(TimeOfDay.NIGHT, redone.timeOfDay)
+    }
+
+    @Test
+    fun `35 diff emits bridge toast on creation and null toast on undo erase rollback`() {
+        val base = IslePresets.MISTY_JIANGNAN.grid
+        val baseMetrics = IsleGrammarEngine.build(base).metrics
+        val withBridgeMetrics = IsleGrammarEngine.build(base.withCell(4, 1, 4, CellType.STONE)).metrics
+
+        val placeDiff = IsleEvolutionDiff.diff(baseMetrics, withBridgeMetrics, placedCell = CellType.STONE)
+        assertNotNull(placeDiff.primaryToast)
+        assertEquals("「遇水成桥 · 石拱已成」", placeDiff.primaryToast!!.headlineZh)
+
+        val undoDiff = IsleEvolutionDiff.diff(withBridgeMetrics, baseMetrics, placedCell = CellType.EMPTY)
+        assertNull("Undo/erase rollback must not produce a stale positive evolution toast", undoDiff.primaryToast)
+        assertEquals(SoundCue.ERASE_SOFT, undoDiff.primaryCue)
+    }
+
+    @Test
     fun `28 performance benchmark steady-state full 7-bucket rebuild stays well under 12 ms`() {
         val grid = IslePresets.MISTY_JIANGNAN.grid
         // Warmup JIT

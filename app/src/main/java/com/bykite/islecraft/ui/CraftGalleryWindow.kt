@@ -147,7 +147,7 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
                 bold = true,
             )
             GardenText(
-                if (state.timelapseActive) "点击或任意操作可随时中断回放" else "L0 浮岩水道 → 青石水巷 → 粉墙亭阁 → 叠院飞檐",
+                if (state.timelapseActive) "点击停止、切层、落子或切剖面可随时中断" else "L0 浮岩水道 → 青石水巷 → 粉墙亭阁 → 叠院飞檐",
                 color = GardenPalette.inkSoft,
                 size = 12.sp,
             )

@@ -16,7 +16,7 @@
 .\gradlew.bat testDebugUnitTest --offline --no-daemon --max-workers=2 --console=plain
 ```
 
-- **结果**：**61 / 61 通过**（0 失败、0 跳过，耗时 `2.312 s`，批次 `2026-12-14T03:19:53Z`）
+- **结果**：**63 / 63 通过**（0 失败、0 跳过，耗时 `1.863 s`，批次 `2026-12-14T04:07:44Z`）
 - **核心覆盖**（`app/src/test/java/com/bykite/islecraft/islecore/IsleCoreTest.kt`）：
   - `10×10×6` 网格边界裁剪、不可变状态、分层裁剪 `upToLayer(maxLayer)` 与重算邻接剖面
   - 12 条东方三维邻接演化规则及 `ruleCounts.filterValues { it > 0 }.keys == activeRules` 精确守恒
@@ -33,14 +33,14 @@
 
 ### 3.1 本地 JVM 纯内核稳态重建（40 次采样）
 
-同一单测批次（`2026-12-14T03:19:53Z`）经 15 次 JIT 预热后连续采样 40 次，仅衡量纯 Kotlin 几何生成耗时，不含 SDK 网格上传与头显显示：
+同一单测批次（`2026-12-14T04:07:44Z`）经 15 次 JIT 预热后连续采样 40 次，仅衡量纯 Kotlin 几何生成耗时，不含 SDK 网格上传与头显显示：
 
 | 预设浮岛 | 三角面数 | JVM 均值 | JVM P95 | JVM 最大耗时 | 常驻实体结构 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| 烟雨江南（`misty_jiangnan`） | 13,031 | **1.015 ms** | 1.219 ms | 1.349 ms | 7 材质桶 + 3 辅助实体 |
-| 云中悬阁（`cloud_pavilions`） | 12,476 | **0.952 ms** | 1.410 ms | 2.861 ms | 7 材质桶 + 3 辅助实体 |
-| 双桥水巷（`twin_bridge_alley`） | 14,557 | **1.136 ms** | 1.325 ms | 2.392 ms | 7 材质桶 + 3 辅助实体 |
-| 碧海孤灯（`sea_beacon_isle`） | 11,132 | **0.942 ms** | 1.272 ms | 4.169 ms | 7 材质桶 + 3 辅助实体 |
+| 烟雨江南（`misty_jiangnan`） | 13,031 | **1.838 ms** | 2.945 ms | 3.739 ms | 7 材质桶 + 3 辅助实体 |
+| 云中悬阁（`cloud_pavilions`） | 12,476 | **1.056 ms** | 1.448 ms | 2.527 ms | 7 材质桶 + 3 辅助实体 |
+| 双桥水巷（`twin_bridge_alley`） | 14,557 | **1.457 ms** | 2.166 ms | 3.144 ms | 7 材质桶 + 3 辅助实体 |
+| 碧海孤灯（`sea_beacon_isle`） | 11,132 | **0.982 ms** | 1.334 ms | 1.554 ms | 7 材质桶 + 3 辅助实体 |
 
 ### 3.2 PICO Emulator 6.3.0 端到端网格上传实测（`I/IsleCraft3D`，`n = 103`）
 

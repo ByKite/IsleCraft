@@ -55,6 +55,10 @@ class IsleSnapshotHistory(
         return current
     }
 
+    fun updateCurrent(transform: (IsleSnapshot) -> IsleSnapshot) {
+        current = transform(current)
+    }
+
     fun reset(snapshot: IsleSnapshot) {
         undoStack.clear()
         redoStack.clear()

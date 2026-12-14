@@ -45,8 +45,8 @@
 
 | 指标 | 实测结果 |
 | :--- | :--- |
-| 纯 Kotlin 内核单测（`2026-12-14T03:19:53Z`） | **61 / 61 通过**（`2.312 s`，覆盖 12 规则计数守恒、语法 Diff、分层剖面、筑境回放、五声 PCM 防削波、常驻辅助网格与导出包围盒） |
-| 四预设本地 JVM 稳态重建（40 次采样） | 烟雨江南 **1.015 ms**（13,031 面，P95 1.219 ms）· 云中悬阁 **0.952 ms**（12,476 面）· 双桥水巷 **1.136 ms**（14,557 面）· 碧海孤灯 **0.942 ms**（11,132 面） |
+| 纯 Kotlin 内核单测（`2026-12-14T04:07:44Z`） | **63 / 63 通过**（`1.863 s`，覆盖 12 规则计数守恒、语法 Diff、分层剖面、筑境回放、五声 PCM 防削波、撤销状态一致性、常驻辅助网格与导出包围盒） |
+| 四预设本地 JVM 稳态重建（40 次采样） | 烟雨江南 **1.838 ms**（13,031 面，P95 2.945 ms）· 云中悬阁 **1.056 ms**（12,476 面）· 双桥水巷 **1.457 ms**（14,557 面）· 碧海孤灯 **0.982 ms**（11,132 面） |
 | 模拟器端到端网格同步（`I/IsleCraft3D`，`n=103`） | 模拟器 ARM 重建均值 **10.92 ms**（P95 25.75 ms）· 7 桶 `sdk_upload_ms` 均值 **162.08 ms**（P95 326.86 ms）· `e2e_update_ms` 均值 **180.92 ms**（P95 351.67 ms） |
 | 设备端导出体检 | `twin_bridge_alley.obj` 3.06 MB（`129.7×115.2×114.6 mm` / `ISLE-6E45913F`）· `misty_jiangnan.stl` 2.42 MB · `.isle.json` 5.0 KB（`ISLE-A725B400`） |
 | 31 分钟模拟器长稳压测 | **PASS**（连续 **1,881 s**、同 PID `20271` 零重启、**0 报错**、**170/171** 空间点击 99.42%、**20/20** 遥测全命中、PSS 净变化 `-15,400 KB`，见 [SOAK_SUMMARY.md](soak_evidence/SOAK_SUMMARY.md)） |
@@ -56,7 +56,7 @@
 
 ## 架构解耦与模块目录
 
-整个工程按“纯 Kotlin 规则与音频计算层 / 单一状态层 / 空间 3D 舞台层 / Compose 平面交互层”四层解耦。其中 `islecore` 与 Android 和 PICO Spatial SDK 完全隔离，改动建筑规则或声音波形只需 `1–2 秒` 即可在本地 JVM 上跑完 61 项单测验证，不需要每改一行就重启模拟器。
+整个工程按“纯 Kotlin 规则与音频计算层 / 单一状态层 / 空间 3D 舞台层 / Compose 平面交互层”四层解耦。其中 `islecore` 与 Android 和 PICO Spatial SDK 完全隔离，改动建筑规则或声音波形只需 `1–2 秒` 即可在本地 JVM 上跑完 63 项单测验证，不需要每改一行就重启模拟器。
 
 ```text
 app/src/main/java/com/bykite/islecraft/
@@ -123,8 +123,17 @@ if (houseEW && openNS) {
     paifangCount++
 }
 
-// 2) 在 ruleCounts 的 when(rule) 分支补上映射（自动点亮右窗规则图鉴）：
+// 2) 在 ruleCounts 的 when(rule) 分支补上映射，并在 IsleMetrics(...) 构造时回填 paifangCount = paifangCount
+// （规则计数会自动同步进右窗图鉴；若界面文案硬编码了“12 条”，一并改为 EvolutionRule.entries.size）：
 EvolutionRule.COURTYARD_PAIFANG -> paifangCount
+
+val metrics = IsleMetrics(
+    // ... 原有字段
+    activeRules = ruleCounts.filterValues { it > 0 }.keys,
+    waterfallCount = waterfallCount,
+    ruleCounts = ruleCounts,
+    paifangCount = paifangCount,
+)
 ```
 
 ### 第 3 步：在 `IsleEvolutionDiff.kt` 接入 3D 铭牌播报与五声拟音
@@ -173,7 +182,7 @@ fun `stone between opposite houses evolves into courtyard paifang`() {
 ### 常用命令
 
 ```bash
-# 运行全部 61 项纯 Kotlin 内核单元测试
+# 运行全部 63 项纯 Kotlin 内核单元测试
 ./gradlew testDebugUnitTest
 
 # 构建 Debug APK
