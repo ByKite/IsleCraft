@@ -752,19 +752,20 @@ class IsleCoreTest {
         assertEquals(3, baseRes.metrics.maxStoryLevel)
         assertFalse(baseCards.first { it.card.id == "tiered_courtyard" }.completed)
         val baseUnlocked = baseCards.count { it.completed }
+        assertEquals(7, baseUnlocked)
 
         // Demo 0:03-0:07: place STONE at (4,1,4) over canal -> live bridge count 2 -> 3
         val withBridge = base.withCell(4, 1, 4, CellType.STONE)
         val bridgeRes = IsleGrammarEngine.build(withBridge)
         assertEquals(3, bridgeRes.metrics.archBridgeCount)
 
-        // Demo 1:30-2:00: place 4th-story HOUSE at (3,3,3) atop L2 house -> tiered_courtyard unlocks live!
+        // Demo 1:30-2:00: place 4th-story HOUSE at (3,3,3) atop L2 house -> tiered_courtyard unlocks 7/8 -> 8/8!
         val with4thStory = base.withCell(3, 3, 3, CellType.HOUSE)
         val storyRes = IsleGrammarEngine.build(with4thStory)
         val storyCards = PoeticCards.evaluateAll(storyRes.metrics)
         assertEquals(4, storyRes.metrics.maxStoryLevel)
         assertTrue(storyCards.first { it.card.id == "tiered_courtyard" }.completed)
-        assertEquals(baseUnlocked + 1, storyCards.count { it.completed })
+        assertEquals(8, storyCards.count { it.completed })
     }
 
     @Test

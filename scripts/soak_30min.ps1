@@ -54,11 +54,6 @@ function Get-MemSample {
     return @{ TotalPssKb = $totalPss; JavaHeapKb = $javaHeap; NativeHeapKb = $nativeHeap }
 }
 
-function Invoke-UiClick([string]$Label) {
-    $out = (& pico-cli interact act -d $Device --package $Package --text $Label --action click --format json 2>&1 | Out-String)
-    return ($LASTEXITCODE -eq 0 -and $out -notmatch '"error"')
-}
-
 function Invoke-NodeClickByContains([string]$Needle) {
     $raw = (& pico-cli interact query -d $Device --package $Package --action click --format json 2>$null | Out-String)
     if (-not $raw) { return $false }
@@ -66,13 +61,24 @@ function Invoke-NodeClickByContains([string]$Needle) {
         $json = $raw | ConvertFrom-Json
         $controls = if ($json.data -and $json.data.controls) { $json.data.controls } else { @() }
         foreach ($c in $controls) {
-            $name = "$($c.name) $($c.text) $($c.contentDescription)"
-            if ($name -like "*$Needle*" -and $c.id) {
-                $res = (& pico-cli interact perform -d $Device --package $Package --node "$($c.id)" --action-id 16 --format json 2>&1 | Out-String)
-                if ($LASTEXITCODE -eq 0 -and $res -notmatch '"error"') { return $true }
+            $name = "$($c.name)"
+            if ($name -like "*$Needle*" -and $c.node) {
+                $res = (& pico-cli interact perform -d $Device --package $Package --node "$($c.node)" --action-id 16 --format json 2>&1 | Out-String)
+                if ($LASTEXITCODE -eq 0 -and $res -notmatch '"tool_status"\s*:\s*"FAILED"' -and $res -notmatch '"errors"\s*:\s*\[\s*\{') { return $true }
             }
         }
     } catch {}
+    return $false
+}
+
+function Invoke-UiClick([string]$Label) {
+    $out = (& pico-cli interact act -d $Device --package $Package --text $Label --action click --format json 2>&1 | Out-String)
+    if ($LASTEXITCODE -eq 0 -and $out -notmatch '"tool_status"\s*:\s*"FAILED"' -and $out -notmatch '"errors"\s*:\s*\[\s*\{') {
+        return $true
+    }
+    if ($out -match 'TARGET_AMBIGUOUS|NO_MATCH') {
+        return (Invoke-NodeClickByContains $Label)
+    }
     return $false
 }
 
@@ -280,8 +286,15 @@ try {
                 Start-Sleep -Milliseconds 1800
             }
             'tap_grid' {
-                Invoke-DebugCmd -Cmd 'tap' -Val '' -ExtraInts @{ x = $action.X; y = $action.Y; z = $action.Z }
-                $DebugOps++
+                $okLayer = Invoke-NodeClickByContains "L$($action.Y)"
+                Start-Sleep -Milliseconds 600
+                $okCell = if ($okLayer) { Invoke-NodeClickByContains "格网_$($action.X)_$($action.Z)" } else { $false }
+                if ($okLayer -and $okCell) {
+                    $UiClicksOk += 2
+                } else {
+                    Invoke-DebugCmd -Cmd 'tap' -Val '' -ExtraInts @{ x = $action.X; y = $action.Y; z = $action.Z }
+                    $DebugOps++
+                }
                 Start-Sleep -Milliseconds 1400
             }
             'export_cycle' {
@@ -337,7 +350,8 @@ $RequiredEvents = @(
     @{ Name = 'grid_tap'; Pattern = 'event=tap\(' },
     @{ Name = 'bridge_delta_2_to_3'; Pattern = 'event=tap\(4,1,4\)->stone\b.*bridges=3\b' },
     @{ Name = 'cold_restore_azure'; Pattern = 'event=import_json\s+style=azure_isle\b' },
-    @{ Name = 'card_unlock_tiered'; Pattern = 'status\b.*cards=6/8' },
+    @{ Name = 'card_baseline_7_of_8'; Pattern = 'status\b.*cards=7/8' },
+    @{ Name = 'card_unlock_8_of_8'; Pattern = 'status\b.*cards=8/8' },
     @{ Name = 'undo'; Pattern = 'event=undo\b' },
     @{ Name = 'redo'; Pattern = 'event=redo\b' },
     @{ Name = 'export_json'; Pattern = 'event=export format=isle\.json subdir=soak' },
