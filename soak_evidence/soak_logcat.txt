@@ -1,366 +1,313 @@
 --------- beginning of main
-12-14 11:28:46.510 19971 19971 I IsleCraft: IsleCraftApplication onCreate: booting PICO Spatial app
-12-14 11:28:46.518 19971 19971 I IsleCraft: Debug command receiver registered (debuggable build + DUMP permission only)
-12-14 11:28:50.126 19971 19971 I IsleCraft: event=init style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=55.16
-12-14 11:28:52.604 19971 19971 I IsleCraft3D: Diorama initialized: buckets=7 ambient=3 verts=28849 tris=13031
-12-14 11:29:01.269 19971 19971 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=55.16
-12-14 11:29:09.256 19971 19971 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=55.16
-12-14 11:29:17.490 19971 19971 I IsleCraft: event=time style=mountain_town time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=55.16
-12-14 11:29:20.062 19971 19971 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=25.75
-12-14 11:29:20.185 19971 19971 I IsleCraft3D: event=mesh_sync rev=2 tris=11132 kotlin_rebuild_ms=25.752 sdk_upload_ms=118.752 e2e_update_ms=151.364 cutaway=false timelapse=false
-12-14 11:29:22.331 19971 19971 I IsleCraft: event=export format=isle.json subdir=soak bytes=4779 verts=24336 tris=11132 boundsMm=122.0x107.0x144.7 buckets=7 code=ISLE-C796DF7A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/sea_beacon_isle.isle.json
-12-14 11:29:28.630 20271 20271 I IsleCraft: IsleCraftApplication onCreate: booting PICO Spatial app
-12-14 11:29:28.634 20271 20271 I IsleCraft: Debug command receiver registered (debuggable build + DUMP permission only)
-12-14 11:29:31.906 20271 20271 I IsleCraft: event=init style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=50.58
-12-14 11:29:34.336 20271 20271 I IsleCraft3D: Diorama initialized: buckets=7 ambient=3 verts=28849 tris=13031
-12-14 11:29:37.356 20271 20271 I IsleCraft: event=import_json style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=20.44
-12-14 11:29:37.496 20271 20271 I IsleCraft3D: event=mesh_sync rev=2 tris=11132 kotlin_rebuild_ms=20.443 sdk_upload_ms=127.539 e2e_update_ms=162.869 cutaway=false timelapse=false
-12-14 11:29:39.479 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=31.18
-12-14 11:29:39.621 20271 20271 I IsleCraft3D: event=mesh_sync rev=3 tris=13031 kotlin_rebuild_ms=31.183 sdk_upload_ms=131.209 e2e_update_ms=172.880 cutaway=false timelapse=false
-12-14 11:29:41.501 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=131.21 e2eMs=172.88
-12-14 11:29:42.467 20271 20271 I IsleCraft: event=evolution_toast badge=印章解锁 headline=「叠院凌空」 cue=CARD_UNLOCK_CHORD
-12-14 11:29:42.467 20271 20271 I IsleCraft: event=set(3,3,3)->house style=jiangnan time=day cells=65 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13251 buildMs=25.80
-12-14 11:29:42.633 20271 20271 I IsleCraft3D: event=mesh_sync rev=4 tris=13251 kotlin_rebuild_ms=25.795 sdk_upload_ms=154.503 e2e_update_ms=192.140 cutaway=false timelapse=false
-12-14 11:29:43.655 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=65 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13251 cards=8/8 cutaway=false muted=false sdkUploadMs=154.50 e2eMs=192.14
-12-14 11:30:00.900 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:30:01.104 20271 20271 I IsleCraft3D: event=mesh_sync rev=5 tris=13031 kotlin_rebuild_ms=18.941 sdk_upload_ms=178.185 e2e_update_ms=223.182 cutaway=false timelapse=false
-12-14 11:30:20.002 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:30:27.279 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:30:34.089 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:30:41.387 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:30:48.557 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:30:56.255 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:31:04.035 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:31:11.064 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 11:31:18.350 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.94
-12-14 11:31:25.415 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:31:32.770 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=0 tris=10122
-12-14 11:31:32.883 20271 20271 I IsleCraft3D: event=mesh_sync rev=6 tris=10122 kotlin_rebuild_ms=6.674 sdk_upload_ms=110.139 e2e_update_ms=119.428 cutaway=true timelapse=false
-12-14 11:31:39.748 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=0 tris=13031
-12-14 11:31:39.875 20271 20271 I IsleCraft3D: event=mesh_sync rev=7 tris=13031 kotlin_rebuild_ms=18.941 sdk_upload_ms=124.160 e2e_update_ms=143.101 cutaway=false timelapse=false
-12-14 11:32:01.967 20271 20271 I IsleCraft: event=mute muted=true
-12-14 11:32:09.203 20271 20271 I IsleCraft: event=mute muted=false
-12-14 11:32:46.506 20271 20271 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
-12-14 11:32:46.520 20271 20271 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=5373
-12-14 11:32:46.646 20271 20271 I IsleCraft3D: event=mesh_sync rev=8 tris=5373 kotlin_rebuild_ms=11.931 sdk_upload_ms=115.263 e2e_update_ms=139.013 cutaway=false timelapse=true
-12-14 11:32:47.767 20271 20271 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10122
-12-14 11:32:47.881 20271 20271 I IsleCraft3D: event=mesh_sync rev=9 tris=10122 kotlin_rebuild_ms=8.881 sdk_upload_ms=109.057 e2e_update_ms=122.742 cutaway=false timelapse=true
-12-14 11:32:48.977 20271 20271 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=12351
-12-14 11:32:49.104 20271 20271 I IsleCraft3D: event=mesh_sync rev=10 tris=12351 kotlin_rebuild_ms=8.986 sdk_upload_ms=121.968 e2e_update_ms=135.846 cutaway=false timelapse=true
-12-14 11:32:50.186 20271 20271 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13031
-12-14 11:32:50.311 20271 20271 I IsleCraft3D: event=mesh_sync rev=11 tris=13031 kotlin_rebuild_ms=8.705 sdk_upload_ms=122.804 e2e_update_ms=134.398 cutaway=false timelapse=true
-12-14 11:32:51.458 20271 20271 I IsleCraft: event=timelapse_done frames=4
-12-14 11:32:51.628 20271 20271 I IsleCraft3D: event=mesh_sync rev=12 tris=13031 kotlin_rebuild_ms=18.941 sdk_upload_ms=162.423 e2e_update_ms=181.364 cutaway=false timelapse=false
-12-14 11:32:58.190 20271 20271 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=23 rules=11/12 tris=12476 buildMs=9.04
-12-14 11:32:58.555 20271 20271 I IsleCraft3D: event=mesh_sync rev=13 tris=12476 kotlin_rebuild_ms=9.036 sdk_upload_ms=363.246 e2e_update_ms=373.731 cutaway=false timelapse=false
-12-14 11:33:04.010 20271 20271 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=25 rules=12/12 tris=14557 buildMs=18.20
-12-14 11:33:04.163 20271 20271 I IsleCraft3D: event=mesh_sync rev=14 tris=14557 kotlin_rebuild_ms=18.198 sdk_upload_ms=150.332 e2e_update_ms=172.358 cutaway=false timelapse=false
-12-14 11:33:09.846 20271 20271 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=5.85
-12-14 11:33:09.959 20271 20271 I IsleCraft3D: event=mesh_sync rev=15 tris=11132 kotlin_rebuild_ms=5.854 sdk_upload_ms=106.664 e2e_update_ms=118.782 cutaway=false timelapse=false
-12-14 11:33:17.684 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=8.42
-12-14 11:33:17.811 20271 20271 I IsleCraft3D: event=mesh_sync rev=16 tris=13031 kotlin_rebuild_ms=8.422 sdk_upload_ms=119.082 e2e_update_ms=137.955 cutaway=false timelapse=false
-12-14 11:33:25.998 20271 20271 I IsleCraft: event=layer layer=1 cutaway=false
-12-14 11:33:34.092 20271 20271 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
-12-14 11:33:34.093 20271 20271 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=22.94
-12-14 11:33:34.252 20271 20271 I IsleCraft3D: event=mesh_sync rev=17 tris=13639 kotlin_rebuild_ms=22.938 sdk_upload_ms=152.783 e2e_update_ms=182.777 cutaway=false timelapse=false
-12-14 11:33:46.844 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=8.86
-12-14 11:33:47.054 20271 20271 I IsleCraft3D: event=mesh_sync rev=18 tris=13031 kotlin_rebuild_ms=8.860 sdk_upload_ms=187.924 e2e_update_ms=219.302 cutaway=false timelapse=false
-12-14 11:33:59.099 20271 20271 I IsleCraft: event=redo style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=8.51
-12-14 11:33:59.249 20271 20271 I IsleCraft3D: event=mesh_sync rev=19 tris=13639 kotlin_rebuild_ms=8.511 sdk_upload_ms=144.458 e2e_update_ms=158.360 cutaway=false timelapse=false
-12-14 11:34:11.412 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=13.96
-12-14 11:34:11.743 20271 20271 I IsleCraft3D: event=mesh_sync rev=20 tris=13031 kotlin_rebuild_ms=13.963 sdk_upload_ms=326.862 e2e_update_ms=345.470 cutaway=false timelapse=false
-12-14 11:34:13.827 20271 20271 I IsleCraft: event=export format=isle.json subdir=soak bytes=5086 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.isle.json
-12-14 11:34:15.341 20271 20271 I IsleCraft: event=export format=obj subdir=soak bytes=2801388 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.obj
-12-14 11:34:15.573   865  3698 E ActivityManager: Sending non-protected broadcast com.pico.spatial.runtime.action.empty.tap from system 1393:com.pico.spatial.runtime/1000 PRSmt{304debd p:0 rp:1393 t:null sa:-800 usps:0 sps:0 kt:0 fs:0 inSfile:false freezeBlockFlags:0 pendingInstallProviderCount:0 fm:INVALID} pkg com.pico.spatial.runtime
-12-14 11:34:15.573   865  3698 E ActivityManager: java.lang.Throwable
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at com.android.server.am.BroadcastController.checkBroadcastFromSystem(BroadcastController.java:2262)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentLockedTraced(BroadcastController.java:1742)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentLocked(BroadcastController.java:870)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentWithFeature(BroadcastController.java:803)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at com.android.server.am.ActivityManagerService.broadcastIntentWithFeature(ActivityManagerService.java:15891)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:2976)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:3049)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at android.os.Binder.execTransactInternal(Binder.java:1430)
-12-14 11:34:15.573   865  3698 E ActivityManager: 	at android.os.Binder.execTransact(Binder.java:1374)
-12-14 11:34:15.999 20271 20271 I IsleCraft: event=import_json style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:34:16.115 20271 20271 I IsleCraft3D: event=mesh_sync rev=21 tris=13031 kotlin_rebuild_ms=11.586 sdk_upload_ms=114.096 e2e_update_ms=129.219 cutaway=false timelapse=false
-12-14 11:34:16.960 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=114.10 e2eMs=129.22
-12-14 11:34:26.284 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:34:35.353 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:34:42.920 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:34:50.616 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:34:57.638 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:35:05.555 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:35:12.792 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:35:20.613 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 11:35:27.622 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=11.59
-12-14 11:35:35.156 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:35:42.256 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12351
-12-14 11:35:42.415 20271 20271 I IsleCraft3D: event=mesh_sync rev=22 tris=12351 kotlin_rebuild_ms=6.690 sdk_upload_ms=155.268 e2e_update_ms=165.702 cutaway=true timelapse=false
-12-14 11:35:49.465 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13031
-12-14 11:35:49.624 20271 20271 I IsleCraft3D: event=mesh_sync rev=23 tris=13031 kotlin_rebuild_ms=11.586 sdk_upload_ms=155.961 e2e_update_ms=167.546 cutaway=false timelapse=false
-12-14 11:36:17.050 20271 20271 I IsleCraft: event=mute muted=true
-12-14 11:36:24.918 20271 20271 I IsleCraft: event=mute muted=false
-12-14 11:37:00.956 20271 20271 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
-12-14 11:37:00.961 20271 20271 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=5373
-12-14 11:37:01.059 20271 20271 I IsleCraft3D: event=mesh_sync rev=24 tris=5373 kotlin_rebuild_ms=4.658 sdk_upload_ms=94.795 e2e_update_ms=102.762 cutaway=false timelapse=true
-12-14 11:37:02.173 20271 20271 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10122
-12-14 11:37:02.280 20271 20271 I IsleCraft3D: event=mesh_sync rev=25 tris=10122 kotlin_rebuild_ms=5.190 sdk_upload_ms=106.588 e2e_update_ms=113.279 cutaway=false timelapse=true
-12-14 11:37:03.381 20271 20271 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=12351
-12-14 11:37:03.489 20271 20271 I IsleCraft3D: event=mesh_sync rev=26 tris=12351 kotlin_rebuild_ms=6.016 sdk_upload_ms=102.806 e2e_update_ms=114.011 cutaway=false timelapse=true
-12-14 11:37:04.587 20271 20271 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13031
-12-14 11:37:04.695 20271 20271 I IsleCraft3D: event=mesh_sync rev=27 tris=13031 kotlin_rebuild_ms=6.344 sdk_upload_ms=106.754 e2e_update_ms=114.571 cutaway=false timelapse=true
-12-14 11:37:05.787 20271 20271 I IsleCraft: event=timelapse_done frames=4
-12-14 11:37:05.886 20271 20271 I IsleCraft3D: event=mesh_sync rev=28 tris=13031 kotlin_rebuild_ms=11.586 sdk_upload_ms=97.091 e2e_update_ms=108.677 cutaway=false timelapse=false
-12-14 11:37:12.338 20271 20271 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=23 rules=11/12 tris=12476 buildMs=6.53
-12-14 11:37:12.470 20271 20271 I IsleCraft3D: event=mesh_sync rev=29 tris=12476 kotlin_rebuild_ms=6.533 sdk_upload_ms=131.034 e2e_update_ms=138.992 cutaway=false timelapse=false
-12-14 11:37:18.123 20271 20271 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=25 rules=12/12 tris=14557 buildMs=6.85
-12-14 11:37:18.285 20271 20271 I IsleCraft3D: event=mesh_sync rev=30 tris=14557 kotlin_rebuild_ms=6.852 sdk_upload_ms=155.537 e2e_update_ms=169.839 cutaway=false timelapse=false
-12-14 11:37:23.901 20271 20271 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=5.48
-12-14 11:37:24.013 20271 20271 I IsleCraft3D: event=mesh_sync rev=31 tris=11132 kotlin_rebuild_ms=5.484 sdk_upload_ms=110.971 e2e_update_ms=117.490 cutaway=false timelapse=false
-12-14 11:37:29.558 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.40
-12-14 11:37:29.702 20271 20271 I IsleCraft3D: event=mesh_sync rev=32 tris=13031 kotlin_rebuild_ms=7.402 sdk_upload_ms=140.797 e2e_update_ms=152.313 cutaway=false timelapse=false
-12-14 11:37:37.312 20271 20271 I IsleCraft: event=layer layer=1 cutaway=false
-12-14 11:37:44.372 20271 20271 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
-12-14 11:37:44.373 20271 20271 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=5.92
-12-14 11:37:44.498 20271 20271 I IsleCraft3D: event=mesh_sync rev=33 tris=13639 kotlin_rebuild_ms=5.919 sdk_upload_ms=121.512 e2e_update_ms=131.331 cutaway=false timelapse=false
-12-14 11:37:56.337 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.83
-12-14 11:37:56.527 20271 20271 I IsleCraft3D: event=mesh_sync rev=34 tris=13031 kotlin_rebuild_ms=5.831 sdk_upload_ms=182.612 e2e_update_ms=196.267 cutaway=false timelapse=false
-12-14 11:38:08.094 20271 20271 I IsleCraft: event=redo style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=8.40
-12-14 11:38:08.242 20271 20271 I IsleCraft3D: event=mesh_sync rev=35 tris=13639 kotlin_rebuild_ms=8.397 sdk_upload_ms=145.108 e2e_update_ms=157.266 cutaway=false timelapse=false
-12-14 11:38:20.294 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.85
-12-14 11:38:20.457 20271 20271 I IsleCraft3D: event=mesh_sync rev=36 tris=13031 kotlin_rebuild_ms=7.847 sdk_upload_ms=153.986 e2e_update_ms=171.734 cutaway=false timelapse=false
-12-14 11:38:22.270 20271 20271 I IsleCraft: event=export format=isle.json subdir=soak bytes=5086 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.isle.json
-12-14 11:38:23.751 20271 20271 I IsleCraft: event=export format=obj subdir=soak bytes=2801388 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.obj
-12-14 11:38:24.610 20271 20271 I IsleCraft: event=import_json style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:38:24.712 20271 20271 I IsleCraft3D: event=mesh_sync rev=37 tris=13031 kotlin_rebuild_ms=16.638 sdk_upload_ms=97.491 e2e_update_ms=119.071 cutaway=false timelapse=false
-12-14 11:38:25.779 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=97.49 e2eMs=119.07
-12-14 11:38:31.433 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:38:38.523 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:38:45.601 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:38:53.331 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:39:00.899 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:39:07.883 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:39:14.939 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:39:21.920 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 11:39:28.923 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=16.64
-12-14 11:39:36.155 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:39:43.092 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12351
-12-14 11:39:43.217 20271 20271 I IsleCraft3D: event=mesh_sync rev=38 tris=12351 kotlin_rebuild_ms=6.369 sdk_upload_ms=122.145 e2e_update_ms=131.472 cutaway=true timelapse=false
-12-14 11:39:50.077 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13031
-12-14 11:39:50.209 20271 20271 I IsleCraft3D: event=mesh_sync rev=39 tris=13031 kotlin_rebuild_ms=16.638 sdk_upload_ms=129.942 e2e_update_ms=146.580 cutaway=false timelapse=false
-12-14 11:40:12.179 20271 20271 I IsleCraft: event=mute muted=true
-12-14 11:40:19.138 20271 20271 I IsleCraft: event=mute muted=false
-12-14 11:40:55.097 20271 20271 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
-12-14 11:40:55.105 20271 20271 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=5373
-12-14 11:40:55.194 20271 20271 I IsleCraft3D: event=mesh_sync rev=40 tris=5373 kotlin_rebuild_ms=7.864 sdk_upload_ms=75.983 e2e_update_ms=96.813 cutaway=false timelapse=true
-12-14 11:40:56.310 20271 20271 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10122
-12-14 11:40:56.403 20271 20271 I IsleCraft3D: event=mesh_sync rev=41 tris=10122 kotlin_rebuild_ms=5.765 sdk_upload_ms=90.805 e2e_update_ms=98.890 cutaway=false timelapse=true
-12-14 11:40:57.524 20271 20271 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=12351
-12-14 11:40:57.648 20271 20271 I IsleCraft3D: event=mesh_sync rev=42 tris=12351 kotlin_rebuild_ms=5.373 sdk_upload_ms=118.723 e2e_update_ms=130.069 cutaway=false timelapse=true
-12-14 11:40:58.731 20271 20271 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13031
-12-14 11:40:58.839 20271 20271 I IsleCraft3D: event=mesh_sync rev=43 tris=13031 kotlin_rebuild_ms=6.435 sdk_upload_ms=103.679 e2e_update_ms=114.340 cutaway=false timelapse=true
-12-14 11:40:59.932 20271 20271 I IsleCraft: event=timelapse_done frames=4
-12-14 11:41:00.032 20271 20271 I IsleCraft3D: event=mesh_sync rev=44 tris=13031 kotlin_rebuild_ms=16.638 sdk_upload_ms=97.304 e2e_update_ms=113.941 cutaway=false timelapse=false
-12-14 11:41:06.576 20271 20271 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=23 rules=11/12 tris=12476 buildMs=6.01
-12-14 11:41:06.682 20271 20271 I IsleCraft3D: event=mesh_sync rev=45 tris=12476 kotlin_rebuild_ms=6.010 sdk_upload_ms=103.528 e2e_update_ms=112.069 cutaway=false timelapse=false
-12-14 11:41:12.187 20271 20271 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=25 rules=12/12 tris=14557 buildMs=15.64
-12-14 11:41:12.364 20271 20271 I IsleCraft3D: event=mesh_sync rev=46 tris=14557 kotlin_rebuild_ms=15.643 sdk_upload_ms=172.472 e2e_update_ms=195.254 cutaway=false timelapse=false
-12-14 11:41:18.132 20271 20271 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=11.74
-12-14 11:41:18.247 20271 20271 I IsleCraft3D: event=mesh_sync rev=47 tris=11132 kotlin_rebuild_ms=11.737 sdk_upload_ms=112.726 e2e_update_ms=127.428 cutaway=false timelapse=false
-12-14 11:41:24.344 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=10.56
-12-14 11:41:24.514 20271 20271 I IsleCraft3D: event=mesh_sync rev=48 tris=13031 kotlin_rebuild_ms=10.562 sdk_upload_ms=166.711 e2e_update_ms=180.887 cutaway=false timelapse=false
-12-14 11:41:32.003 20271 20271 I IsleCraft: event=layer layer=1 cutaway=false
-12-14 11:41:38.376 20271 20271 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
-12-14 11:41:38.376 20271 20271 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=6.29
-12-14 11:41:38.512 20271 20271 I IsleCraft3D: event=mesh_sync rev=49 tris=13639 kotlin_rebuild_ms=6.290 sdk_upload_ms=132.092 e2e_update_ms=142.810 cutaway=false timelapse=false
-12-14 11:41:50.756 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=15.18
-12-14 11:41:50.928 20271 20271 I IsleCraft3D: event=mesh_sync rev=50 tris=13031 kotlin_rebuild_ms=15.177 sdk_upload_ms=167.312 e2e_update_ms=187.869 cutaway=false timelapse=false
-12-14 11:42:02.758 20271 20271 I IsleCraft: event=redo style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=9.94
-12-14 11:42:02.935 20271 20271 I IsleCraft3D: event=mesh_sync rev=51 tris=13639 kotlin_rebuild_ms=9.940 sdk_upload_ms=170.538 e2e_update_ms=187.262 cutaway=false timelapse=false
-12-14 11:42:15.514 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.80
-12-14 11:42:15.680 20271 20271 I IsleCraft3D: event=mesh_sync rev=52 tris=13031 kotlin_rebuild_ms=7.804 sdk_upload_ms=163.935 e2e_update_ms=174.620 cutaway=false timelapse=false
-12-14 11:42:17.499 20271 20271 I IsleCraft: event=export format=isle.json subdir=soak bytes=5086 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.isle.json
-12-14 11:42:19.242 20271 20271 I IsleCraft: event=export format=obj subdir=soak bytes=2801388 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.obj
-12-14 11:42:20.009 20271 20271 I IsleCraft: event=import_json style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:42:20.115 20271 20271 I IsleCraft3D: event=mesh_sync rev=53 tris=13031 kotlin_rebuild_ms=6.901 sdk_upload_ms=102.839 e2e_update_ms=113.434 cutaway=false timelapse=false
-12-14 11:42:20.852 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=102.84 e2eMs=113.43
-12-14 11:42:26.293 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:42:33.032 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:42:39.874 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:42:46.463 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:42:54.234 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:43:01.255 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:43:09.154 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:43:16.832 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 11:43:23.815 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:43:30.722 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:43:39.586 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12351
-12-14 11:43:40.035 20271 20271 I IsleCraft3D: event=mesh_sync rev=54 tris=12351 kotlin_rebuild_ms=9.167 sdk_upload_ms=443.917 e2e_update_ms=458.281 cutaway=true timelapse=false
-12-14 11:43:58.343 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13031
-12-14 11:43:58.669 20271 20271 I IsleCraft3D: event=mesh_sync rev=55 tris=13031 kotlin_rebuild_ms=6.901 sdk_upload_ms=320.643 e2e_update_ms=327.544 cutaway=false timelapse=false
-12-14 11:45:01.767 20271 20271 I IsleCraft: event=mute muted=true
-12-14 11:45:09.487 20271 20271 I IsleCraft: event=mute muted=false
-12-14 11:45:53.898 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:46:01.214 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.90
-12-14 11:46:51.413   865  1179 E ActivityManager: Sending non-protected broadcast com.apm.setting.update.action from system 3479:com.picovr.settings/1000 PRSmt{96af292 p:0 rp:3479 t:null sa:925 usps:0 sps:19 kt:0 fs:0 inSfile:false freezeBlockFlags:0 pendingInstallProviderCount:0 fm:INVALID} pkg com.picovr.settings
-12-14 11:46:51.413   865  1179 E ActivityManager: java.lang.Throwable
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at com.android.server.am.BroadcastController.checkBroadcastFromSystem(BroadcastController.java:2262)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentLockedTraced(BroadcastController.java:1742)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentLocked(BroadcastController.java:870)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at com.android.server.am.BroadcastController.broadcastIntentWithFeature(BroadcastController.java:803)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at com.android.server.am.ActivityManagerService.broadcastIntentWithFeature(ActivityManagerService.java:15891)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:2976)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:3049)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at android.os.Binder.execTransactInternal(Binder.java:1435)
-12-14 11:46:51.413   865  1179 E ActivityManager: 	at android.os.Binder.execTransact(Binder.java:1374)
-12-14 11:46:52.482 20271 20271 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
-12-14 11:46:52.491 20271 20271 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=5373
-12-14 11:46:52.605 20271 20271 I IsleCraft3D: event=mesh_sync rev=56 tris=5373 kotlin_rebuild_ms=8.907 sdk_upload_ms=75.536 e2e_update_ms=123.041 cutaway=false timelapse=true
-12-14 11:46:53.716 20271 20271 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10122
-12-14 11:46:53.850 20271 20271 I IsleCraft3D: event=mesh_sync rev=57 tris=10122 kotlin_rebuild_ms=6.311 sdk_upload_ms=128.486 e2e_update_ms=140.490 cutaway=false timelapse=true
-12-14 11:46:54.931 20271 20271 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=12351
-12-14 11:46:55.039 20271 20271 I IsleCraft3D: event=mesh_sync rev=58 tris=12351 kotlin_rebuild_ms=14.075 sdk_upload_ms=102.445 e2e_update_ms=121.709 cutaway=false timelapse=true
-12-14 11:46:56.148 20271 20271 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13031
-12-14 11:46:56.362 20271 20271 I IsleCraft3D: event=mesh_sync rev=59 tris=13031 kotlin_rebuild_ms=7.769 sdk_upload_ms=210.076 e2e_update_ms=221.911 cutaway=false timelapse=true
-12-14 11:46:57.383 20271 20271 I IsleCraft: event=timelapse_done frames=4
-12-14 11:46:57.516 20271 20271 I IsleCraft3D: event=mesh_sync rev=60 tris=13031 kotlin_rebuild_ms=6.901 sdk_upload_ms=130.349 e2e_update_ms=137.251 cutaway=false timelapse=false
-12-14 11:47:05.262 20271 20271 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=23 rules=11/12 tris=12476 buildMs=27.35
-12-14 11:47:05.528 20271 20271 I IsleCraft3D: event=mesh_sync rev=61 tris=12476 kotlin_rebuild_ms=27.348 sdk_upload_ms=261.050 e2e_update_ms=293.350 cutaway=false timelapse=false
-12-14 11:47:13.319 20271 20271 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=25 rules=12/12 tris=14557 buildMs=22.02
-12-14 11:47:13.649 20271 20271 I IsleCraft3D: event=mesh_sync rev=62 tris=14557 kotlin_rebuild_ms=22.016 sdk_upload_ms=320.210 e2e_update_ms=351.667 cutaway=false timelapse=false
-12-14 11:47:34.629 20271 20271 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=5.33
-12-14 11:47:34.835 20271 20271 I IsleCraft3D: event=mesh_sync rev=63 tris=11132 kotlin_rebuild_ms=5.328 sdk_upload_ms=200.207 e2e_update_ms=211.578 cutaway=false timelapse=false
-12-14 11:48:04.637 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=33.90
-12-14 11:48:05.236 20271 20271 I IsleCraft3D: event=mesh_sync rev=64 tris=13031 kotlin_rebuild_ms=33.904 sdk_upload_ms=400.048 e2e_update_ms=644.072 cutaway=false timelapse=false
-12-14 11:48:17.089 20271 20271 I IsleCraft: event=layer layer=1 cutaway=false
-12-14 11:48:31.371 20271 20271 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
-12-14 11:48:31.371 20271 20271 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=10.36
-12-14 11:48:31.567 20271 20271 I IsleCraft3D: event=mesh_sync rev=65 tris=13639 kotlin_rebuild_ms=10.361 sdk_upload_ms=190.354 e2e_update_ms=205.699 cutaway=false timelapse=false
-12-14 11:48:48.297 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=18.14
-12-14 11:48:48.462 20271 20271 I IsleCraft3D: event=mesh_sync rev=66 tris=13031 kotlin_rebuild_ms=18.139 sdk_upload_ms=156.939 e2e_update_ms=183.986 cutaway=false timelapse=false
-12-14 11:49:00.112 20271 20271 I IsleCraft: event=redo style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=6.66
-12-14 11:49:00.270 20271 20271 I IsleCraft3D: event=mesh_sync rev=67 tris=13639 kotlin_rebuild_ms=6.657 sdk_upload_ms=155.919 e2e_update_ms=164.951 cutaway=false timelapse=false
-12-14 11:49:12.031 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.71
-12-14 11:49:12.184 20271 20271 I IsleCraft3D: event=mesh_sync rev=68 tris=13031 kotlin_rebuild_ms=7.715 sdk_upload_ms=147.788 e2e_update_ms=161.102 cutaway=false timelapse=false
-12-14 11:49:14.254 20271 20271 I IsleCraft: event=export format=isle.json subdir=soak bytes=5086 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.isle.json
-12-14 11:49:15.930 20271 20271 I IsleCraft: event=export format=obj subdir=soak bytes=2801388 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.obj
-12-14 11:49:16.549 20271 20271 I IsleCraft: event=import_json style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:49:16.683 20271 20271 I IsleCraft3D: event=mesh_sync rev=69 tris=13031 kotlin_rebuild_ms=7.449 sdk_upload_ms=130.573 e2e_update_ms=141.800 cutaway=false timelapse=false
-12-14 11:49:17.484 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=130.57 e2eMs=141.80
-12-14 11:49:22.784 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:49:30.449 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:49:37.982 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:49:45.221 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:49:52.456 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:49:59.755 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:50:07.452 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:50:15.314 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 11:50:23.121 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.45
-12-14 11:50:32.307 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:50:39.914 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12351
-12-14 11:50:40.121 20271 20271 I IsleCraft3D: event=mesh_sync rev=70 tris=12351 kotlin_rebuild_ms=11.052 sdk_upload_ms=202.899 e2e_update_ms=219.486 cutaway=true timelapse=false
-12-14 11:50:47.498 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13031
-12-14 11:50:47.644 20271 20271 I IsleCraft3D: event=mesh_sync rev=71 tris=13031 kotlin_rebuild_ms=7.449 sdk_upload_ms=144.891 e2e_update_ms=152.340 cutaway=false timelapse=false
-12-14 11:51:21.926 20271 20271 I IsleCraft: event=mute muted=true
-12-14 11:51:29.440 20271 20271 I IsleCraft: event=mute muted=false
-12-14 11:52:23.404 20271 20271 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
-12-14 11:52:23.412 20271 20271 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=5373
-12-14 11:52:23.557 20271 20271 I IsleCraft3D: event=mesh_sync rev=72 tris=5373 kotlin_rebuild_ms=7.577 sdk_upload_ms=120.710 e2e_update_ms=153.006 cutaway=false timelapse=true
-12-14 11:52:24.724 20271 20271 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10122
-12-14 11:52:25.142 20271 20271 I IsleCraft3D: event=mesh_sync rev=73 tris=10122 kotlin_rebuild_ms=12.821 sdk_upload_ms=404.861 e2e_update_ms=436.071 cutaway=false timelapse=true
-12-14 11:52:26.084 20271 20271 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=12351
-12-14 11:52:26.429 20271 20271 I IsleCraft3D: event=mesh_sync rev=74 tris=12351 kotlin_rebuild_ms=37.570 sdk_upload_ms=330.090 e2e_update_ms=382.250 cutaway=false timelapse=true
-12-14 11:52:27.452 20271 20271 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13031
-12-14 11:52:27.724 20271 20271 I IsleCraft3D: event=mesh_sync rev=75 tris=13031 kotlin_rebuild_ms=15.866 sdk_upload_ms=261.432 e2e_update_ms=287.357 cutaway=false timelapse=true
-12-14 11:52:28.705 20271 20271 I IsleCraft: event=timelapse_done frames=4
-12-14 11:52:29.043 20271 20271 I IsleCraft3D: event=mesh_sync rev=76 tris=13031 kotlin_rebuild_ms=7.449 sdk_upload_ms=329.680 e2e_update_ms=338.332 cutaway=false timelapse=false
-12-14 11:53:02.669 20271 20271 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=23 rules=11/12 tris=12476 buildMs=50.75
-12-14 11:53:02.991 20271 20271 I IsleCraft3D: event=mesh_sync rev=77 tris=12476 kotlin_rebuild_ms=50.753 sdk_upload_ms=313.663 e2e_update_ms=373.714 cutaway=false timelapse=false
-12-14 11:53:23.641 20271 20271 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=25 rules=12/12 tris=14557 buildMs=10.19
-12-14 11:53:23.823 20271 20271 I IsleCraft3D: event=mesh_sync rev=78 tris=14557 kotlin_rebuild_ms=10.192 sdk_upload_ms=179.345 e2e_update_ms=192.360 cutaway=false timelapse=false
-12-14 11:53:29.773 20271 20271 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=6.48
-12-14 11:53:29.902 20271 20271 I IsleCraft3D: event=mesh_sync rev=79 tris=11132 kotlin_rebuild_ms=6.479 sdk_upload_ms=125.509 e2e_update_ms=135.022 cutaway=false timelapse=false
-12-14 11:53:35.965 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=9.37
-12-14 11:53:36.136 20271 20271 I IsleCraft3D: event=mesh_sync rev=80 tris=13031 kotlin_rebuild_ms=9.367 sdk_upload_ms=163.119 e2e_update_ms=180.270 cutaway=false timelapse=false
-12-14 11:53:51.818 20271 20271 I IsleCraft: event=layer layer=1 cutaway=false
-12-14 11:53:59.082 20271 20271 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
-12-14 11:53:59.082 20271 20271 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=8.18
-12-14 11:53:59.246 20271 20271 I IsleCraft3D: event=mesh_sync rev=81 tris=13639 kotlin_rebuild_ms=8.179 sdk_upload_ms=157.996 e2e_update_ms=172.798 cutaway=false timelapse=false
-12-14 11:54:11.295 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.16
-12-14 11:54:11.453 20271 20271 I IsleCraft3D: event=mesh_sync rev=82 tris=13031 kotlin_rebuild_ms=7.164 sdk_upload_ms=154.730 e2e_update_ms=165.976 cutaway=false timelapse=false
-12-14 11:54:22.998 20271 20271 I IsleCraft: event=redo style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=7.62
-12-14 11:54:23.154 20271 20271 I IsleCraft3D: event=mesh_sync rev=83 tris=13639 kotlin_rebuild_ms=7.617 sdk_upload_ms=151.008 e2e_update_ms=163.466 cutaway=false timelapse=false
-12-14 11:54:35.278 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.02
-12-14 11:54:35.437 20271 20271 I IsleCraft3D: event=mesh_sync rev=84 tris=13031 kotlin_rebuild_ms=6.024 sdk_upload_ms=153.923 e2e_update_ms=165.652 cutaway=false timelapse=false
-12-14 11:54:37.394 20271 20271 I IsleCraft: event=export format=isle.json subdir=soak bytes=5086 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.isle.json
-12-14 11:54:38.857 20271 20271 I IsleCraft: event=export format=obj subdir=soak bytes=2801388 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.obj
-12-14 11:54:39.662 20271 20271 I IsleCraft: event=import_json style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:54:39.780 20271 20271 I IsleCraft3D: event=mesh_sync rev=85 tris=13031 kotlin_rebuild_ms=5.414 sdk_upload_ms=110.359 e2e_update_ms=125.130 cutaway=false timelapse=false
-12-14 11:54:40.627 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=110.36 e2eMs=125.13
-12-14 11:54:45.955 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:54:53.048 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:55:00.082 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:55:07.256 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:55:14.480 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:55:21.519 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:55:27.843 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:55:35.318 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 11:55:42.573 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=5.41
-12-14 11:55:49.775 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 11:55:57.627 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12351
-12-14 11:55:57.783 20271 20271 I IsleCraft3D: event=mesh_sync rev=86 tris=12351 kotlin_rebuild_ms=7.521 sdk_upload_ms=152.691 e2e_update_ms=164.167 cutaway=true timelapse=false
-12-14 11:56:06.939 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13031
-12-14 11:56:07.108 20271 20271 I IsleCraft3D: event=mesh_sync rev=87 tris=13031 kotlin_rebuild_ms=5.414 sdk_upload_ms=168.173 e2e_update_ms=173.587 cutaway=false timelapse=false
-12-14 11:56:29.152 20271 20271 I IsleCraft: event=mute muted=true
-12-14 11:56:36.732 20271 20271 I IsleCraft: event=mute muted=false
-12-14 11:57:30.734 20271 20271 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
-12-14 11:57:30.737 20271 20271 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=5373
-12-14 11:57:30.836 20271 20271 I IsleCraft3D: event=mesh_sync rev=88 tris=5373 kotlin_rebuild_ms=2.739 sdk_upload_ms=96.145 e2e_update_ms=102.502 cutaway=false timelapse=true
-12-14 11:57:31.942 20271 20271 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10122
-12-14 11:57:32.068 20271 20271 I IsleCraft3D: event=mesh_sync rev=89 tris=10122 kotlin_rebuild_ms=4.537 sdk_upload_ms=119.702 e2e_update_ms=130.418 cutaway=false timelapse=true
-12-14 11:57:33.150 20271 20271 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=12351
-12-14 11:57:33.286 20271 20271 I IsleCraft3D: event=mesh_sync rev=90 tris=12351 kotlin_rebuild_ms=6.936 sdk_upload_ms=135.313 e2e_update_ms=143.406 cutaway=false timelapse=true
-12-14 11:57:34.357 20271 20271 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13031
-12-14 11:57:34.491 20271 20271 I IsleCraft3D: event=mesh_sync rev=91 tris=13031 kotlin_rebuild_ms=5.991 sdk_upload_ms=126.792 e2e_update_ms=139.657 cutaway=false timelapse=true
-12-14 11:57:35.559 20271 20271 I IsleCraft: event=timelapse_done frames=4
-12-14 11:57:35.679 20271 20271 I IsleCraft3D: event=mesh_sync rev=92 tris=13031 kotlin_rebuild_ms=5.414 sdk_upload_ms=116.664 e2e_update_ms=122.078 cutaway=false timelapse=false
-12-14 11:57:42.563 20271 20271 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=23 rules=11/12 tris=12476 buildMs=5.53
-12-14 11:57:42.694 20271 20271 I IsleCraft3D: event=mesh_sync rev=93 tris=12476 kotlin_rebuild_ms=5.534 sdk_upload_ms=127.398 e2e_update_ms=138.738 cutaway=false timelapse=false
-12-14 11:57:48.470 20271 20271 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=25 rules=12/12 tris=14557 buildMs=6.47
-12-14 11:57:48.635 20271 20271 I IsleCraft3D: event=mesh_sync rev=94 tris=14557 kotlin_rebuild_ms=6.466 sdk_upload_ms=162.530 e2e_update_ms=170.498 cutaway=false timelapse=false
-12-14 11:57:54.358 20271 20271 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=20 rules=11/12 tris=11132 buildMs=5.04
-12-14 11:57:54.479 20271 20271 I IsleCraft3D: event=mesh_sync rev=95 tris=11132 kotlin_rebuild_ms=5.045 sdk_upload_ms=117.184 e2e_update_ms=127.924 cutaway=false timelapse=false
-12-14 11:58:00.488 20271 20271 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.63
-12-14 11:58:00.605 20271 20271 I IsleCraft3D: event=mesh_sync rev=96 tris=13031 kotlin_rebuild_ms=6.634 sdk_upload_ms=114.407 e2e_update_ms=123.508 cutaway=false timelapse=false
-12-14 11:58:08.437 20271 20271 I IsleCraft: event=layer layer=1 cutaway=false
-12-14 11:58:16.064 20271 20271 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
-12-14 11:58:16.065 20271 20271 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=9.87
-12-14 11:58:16.291 20271 20271 I IsleCraft3D: event=mesh_sync rev=97 tris=13639 kotlin_rebuild_ms=9.875 sdk_upload_ms=222.063 e2e_update_ms=236.405 cutaway=false timelapse=false
-12-14 11:58:28.148 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=6.57
-12-14 11:58:28.303 20271 20271 I IsleCraft3D: event=mesh_sync rev=98 tris=13031 kotlin_rebuild_ms=6.568 sdk_upload_ms=149.720 e2e_update_ms=162.495 cutaway=false timelapse=false
-12-14 11:58:39.928 20271 20271 I IsleCraft: event=redo style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=24 rules=12/12 tris=13639 buildMs=15.95
-12-14 11:58:40.188 20271 20271 I IsleCraft3D: event=mesh_sync rev=99 tris=13639 kotlin_rebuild_ms=15.951 sdk_upload_ms=251.494 e2e_update_ms=278.893 cutaway=false timelapse=false
-12-14 11:59:10.621 20271 20271 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=8.63
-12-14 11:59:10.864 20271 20271 I IsleCraft3D: event=mesh_sync rev=100 tris=13031 kotlin_rebuild_ms=8.631 sdk_upload_ms=229.457 e2e_update_ms=252.266 cutaway=false timelapse=false
-12-14 11:59:12.796 20271 20271 I IsleCraft: event=export format=isle.json subdir=soak bytes=5086 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.isle.json
-12-14 11:59:14.433 20271 20271 I IsleCraft: event=export format=obj subdir=soak bytes=2801388 verts=28849 tris=13031 boundsMm=123.6x127.0x112.9 buckets=7 code=ISLE-A725B400 path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/misty_jiangnan.obj
-12-14 11:59:15.157 20271 20271 I IsleCraft: event=import_json style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 11:59:15.317 20271 20271 I IsleCraft3D: event=mesh_sync rev=101 tris=13031 kotlin_rebuild_ms=7.821 sdk_upload_ms=153.816 e2e_update_ms=169.071 cutaway=false timelapse=false
-12-14 11:59:16.135 20271 20271 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=20 rules=12/12 tris=13031 cards=7/8 cutaway=false muted=false sdkUploadMs=153.82 e2eMs=169.07
-12-14 11:59:22.107 20271 20271 I IsleCraft: event=time style=jiangnan time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 11:59:29.260 20271 20271 I IsleCraft: event=camera preset=eye_bridge
-12-14 11:59:36.507 20271 20271 I IsleCraft: event=style style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 11:59:43.714 20271 20271 I IsleCraft: event=time style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 11:59:50.887 20271 20271 I IsleCraft: event=camera preset=low_cliff
-12-14 11:59:58.218 20271 20271 I IsleCraft: event=style style=azure_isle time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 12:00:05.860 20271 20271 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 12:00:13.319 20271 20271 I IsleCraft: event=camera preset=top_canal
-12-14 12:00:21.034 20271 20271 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=20 rules=12/12 tris=13031 buildMs=7.82
-12-14 12:00:28.655 20271 20271 I IsleCraft: event=camera preset=hero_iso
-12-14 12:00:35.706 20271 20271 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12351
-12-14 12:00:35.827 20271 20271 I IsleCraft3D: event=mesh_sync rev=102 tris=12351 kotlin_rebuild_ms=4.912 sdk_upload_ms=117.975 e2e_update_ms=125.376 cutaway=true timelapse=false
-12-14 12:00:42.734 20271 20271 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13031
-12-14 12:00:42.858 20271 20271 I IsleCraft3D: event=mesh_sync rev=103 tris=13031 kotlin_rebuild_ms=7.821 sdk_upload_ms=122.986 e2e_update_ms=130.807 cutaway=false timelapse=false
-12-14 12:01:03.788 20271 20271 I IsleCraft: event=mute muted=true
-12-14 12:01:10.778 20271 20271 I IsleCraft: event=camera preset=hero_iso
+12-14 17:11:50.695  8666  8666 I IsleCraft: IsleCraftApplication onCreate: booting PICO Spatial app V1.1.0
+12-14 17:11:51.093  8666  8666 I IsleCraft: event=init style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=186.06
+12-14 17:11:51.162  8666  8666 I IsleCraft: Debug command receiver registered (debuggable build + DUMP permission only)
+12-14 17:11:51.396  8666  8694 I IsleCraft3D: Background procedural texture pixel prewarm ready (style=jiangnan) in 252.0 ms
+12-14 17:11:59.717  8666  8666 I IsleCraft3D: Lazy procedural PBR atlases built for style=jiangnan (7x 64x32) in 540.3 ms
+12-14 17:11:59.934  8666  8666 I IsleCraft3D: Procedural 2D PBR texture library ready: style=jiangnan (7 atlases + 5 FX) in 757.6 ms
+12-14 17:12:00.856  8666  8666 I IsleCraft3D: Diorama V1.1 initialized: buckets=7 vfx=9 lights=4+env rawMesh=true verts=30251 tris=13689
+12-14 17:12:11.378  8666  8666 I IsleCraft: event=evolution_toast badge=遇水成桥 +1 headline=「遇水成桥 · 石拱已成」 cue=BRIDGE_CHORD
+12-14 17:12:11.378  8666  8666 I IsleCraft: event=first_bridge_guide status=completed bridges=3
+12-14 17:12:11.381  8666  8666 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=25 rules=12/12 tris=14321 buildMs=43.96
+12-14 17:12:11.570  8666  8666 I IsleCraft3D: event=mesh_sync rev=2 uploader=raw_mesh dirty=4/7 tris=14321 kotlin_rebuild_ms=43.958 sdk_upload_ms=172.759 e2e_update_ms=253.151 cutaway=false timelapse=false
+12-14 17:12:18.559  8666  8666 I IsleCraft: event=time style=jiangnan time=dusk cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=25 rules=12/12 tris=14321 buildMs=43.96
+12-14 17:12:24.936  8666  8666 I IsleCraft: event=time style=jiangnan time=night cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=25 rules=12/12 tris=14321 buildMs=43.96
+12-14 17:12:32.499  8666  8666 I IsleCraft: event=style style=mountain_town time=night cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=25 rules=12/12 tris=14321 buildMs=43.96
+12-14 17:12:32.940  8666  8666 I IsleCraft3D: Lazy procedural PBR atlases built for style=mountain_town (7x 64x32) in 432.4 ms
+12-14 17:12:39.313  8666  8666 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=14.27
+12-14 17:12:39.497  8666  8666 I IsleCraft3D: event=mesh_sync rev=3 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=14.273 sdk_upload_ms=171.814 e2e_update_ms=200.568 cutaway=false timelapse=false
+12-14 17:12:40.790  8666  8666 I IsleCraft3D: Lazy procedural PBR atlases built for style=azure_isle (7x 64x32) in 1291.0 ms
+12-14 17:12:53.633  8666  8666 I IsleCraft: event=export format=isle.json subdir=user bytes=4779 exportMs=165.5 verts=26158 tris=12032 boundsMm=122.0x107.0x155.2 buckets=7 code=ISLE-C796DF7A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/sea_beacon_isle.isle.json
+12-14 17:12:56.036  8666  8666 I IsleCraft: event=export format=isle.json subdir=soak bytes=4779 exportMs=29.6 verts=26158 tris=12032 boundsMm=122.0x107.0x155.2 buckets=7 code=ISLE-C796DF7A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/sea_beacon_isle.isle.json
+12-14 17:13:05.069  9164  9164 I IsleCraft: IsleCraftApplication onCreate: booting PICO Spatial app V1.1.0
+12-14 17:13:05.264  9164  9164 I IsleCraft: event=init style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=102.35
+12-14 17:13:05.297  9164  9164 I IsleCraft: Debug command receiver registered (debuggable build + DUMP permission only)
+12-14 17:13:05.892  9164  9202 I IsleCraft3D: Background procedural texture pixel prewarm ready (style=jiangnan) in 544.4 ms
+12-14 17:13:13.578  9164  9164 I IsleCraft3D: Lazy procedural PBR atlases built for style=jiangnan (7x 64x32) in 1248.9 ms
+12-14 17:13:14.043  9164  9164 I IsleCraft3D: Procedural 2D PBR texture library ready: style=jiangnan (7 atlases + 5 FX) in 1713.6 ms
+12-14 17:13:15.439  9164  9164 I IsleCraft3D: Diorama V1.1 initialized: buckets=7 vfx=9 lights=4+env rawMesh=true verts=30251 tris=13689
+12-14 17:13:29.586  9164  9164 I IsleCraft: event=restore_draft style=jiangnan time=day cells=65 bridges=3 pavilions=3 gables=5 falls=3 lanterns=25 rules=12/12 tris=14321 buildMs=41.57
+12-14 17:13:29.785  9164  9164 I IsleCraft3D: event=mesh_sync rev=2 uploader=raw_mesh dirty=4/7 tris=14321 kotlin_rebuild_ms=41.567 sdk_upload_ms=167.064 e2e_update_ms=258.740 cutaway=false timelapse=false
+12-14 17:13:33.961  9164  9164 I IsleCraft: event=import_json style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=18.07
+12-14 17:13:34.117  9164  9164 I IsleCraft3D: event=mesh_sync rev=3 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=18.073 sdk_upload_ms=136.678 e2e_update_ms=174.495 cutaway=false timelapse=false
+12-14 17:13:34.805  9164  9164 I IsleCraft3D: Lazy procedural PBR atlases built for style=azure_isle (7x 64x32) in 687.9 ms
+12-14 17:13:36.137  9164  9164 I IsleCraft: event=preset:misty_jiangnan style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=35.45
+12-14 17:13:36.424  9164  9164 I IsleCraft3D: event=mesh_sync rev=4 uploader=raw_mesh dirty=7/7 tris=13689 kotlin_rebuild_ms=35.449 sdk_upload_ms=264.825 e2e_update_ms=323.044 cutaway=false timelapse=false
+12-14 17:13:38.766  9164  9164 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=64 bridges=2 pavilions=3 falls=3 lanterns=21 rules=12/12 tris=13689 cards=7/8 cutaway=false muted=false uploader=raw_mesh dirty=7/7 sdkUploadMs=264.82 e2eMs=323.04
+12-14 17:13:39.532  9164  9164 I IsleCraft: event=evolution_toast badge=印章解锁 headline=「叠院凌空」 cue=CARD_UNLOCK_CHORD
+12-14 17:13:39.533  9164  9164 I IsleCraft: event=set(3,3,3)->house style=jiangnan time=day cells=65 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13909 buildMs=17.53
+12-14 17:13:39.630  9164  9164 I IsleCraft3D: event=mesh_sync rev=5 uploader=raw_mesh dirty=4/7 tris=13909 kotlin_rebuild_ms=17.530 sdk_upload_ms=83.222 e2e_update_ms=123.236 cutaway=false timelapse=false
+12-14 17:13:40.720  9164  9164 I IsleCraft: status island=烟雨江南 style=jiangnan time=day cells=65 bridges=2 pavilions=3 falls=3 lanterns=21 rules=12/12 tris=13909 cards=8/8 cutaway=false muted=false uploader=raw_mesh dirty=4/7 sdkUploadMs=83.22 e2eMs=123.24
+12-14 17:13:49.819  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:13:50.139  9164  9164 I IsleCraft3D: event=mesh_sync rev=6 uploader=raw_mesh dirty=4/7 tris=13689 kotlin_rebuild_ms=28.042 sdk_upload_ms=295.197 e2e_update_ms=354.970 cutaway=false timelapse=false
+12-14 17:13:51.504  9164  9164 I IsleCraftPerf: event=ui_frame_reset
+12-14 17:14:05.283  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_8s n=310 avg_ms=34.57 p95_ms=100.00 max_ms=300.00 est_hz=28.9 jank16=90 severe33=69
+12-14 17:14:11.211  9164  9164 I IsleCraft: event=time style=jiangnan time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:14:23.537  9164  9164 I IsleCraft: event=camera preset=eye_bridge
+12-14 17:14:38.621  9164  9164 I IsleCraft: event=style style=mountain_town time=dusk cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:14:39.268  9164  9164 I IsleCraft3D: Lazy procedural PBR atlases built for style=mountain_town (7x 64x32) in 639.9 ms
+12-14 17:14:46.036  9164  9164 I IsleCraft: event=time style=mountain_town time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:14:57.179  9164  9164 I IsleCraft: event=camera preset=top_canal
+12-14 17:15:00.274  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_68s n=1024 avg_ms=32.68 p95_ms=100.00 max_ms=500.00 est_hz=30.6 jank16=490 severe33=376
+12-14 17:15:10.213  9164  9164 I IsleCraft: event=style style=azure_isle time=night cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:15:18.535  9164  9164 I IsleCraft: event=time style=azure_isle time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:15:27.090  9164  9164 I IsleCraft: event=camera preset=low_cliff
+12-14 17:15:34.306  9164  9164 I IsleCraft: event=style style=jiangnan time=day cells=64 bridges=2 pavilions=3 gables=5 falls=3 lanterns=21 rules=12/12 tris=13689 buildMs=28.04
+12-14 17:15:42.763  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:15:54.647  9164  9164 I IsleCraft: event=cutaway enabled=true maxLayer=1 tris=12803
+12-14 17:15:54.833  9164  9164 I IsleCraft3D: event=mesh_sync rev=7 uploader=raw_mesh dirty=4/7 tris=12803 kotlin_rebuild_ms=12.062 sdk_upload_ms=173.307 e2e_update_ms=204.944 cutaway=true timelapse=false
+12-14 17:16:05.160  9164  9164 I IsleCraft: event=cutaway enabled=false maxLayer=1 tris=13689
+12-14 17:16:05.406  9164  9164 I IsleCraft3D: event=mesh_sync rev=8 uploader=raw_mesh dirty=4/7 tris=13689 kotlin_rebuild_ms=28.042 sdk_upload_ms=236.057 e2e_update_ms=264.099 cutaway=false timelapse=false
+12-14 17:16:07.834  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_135s n=1024 avg_ms=29.15 p95_ms=83.33 max_ms=350.00 est_hz=34.3 jank16=960 severe33=669
+12-14 17:16:30.682  9164  9164 I IsleCraft: event=mute muted=true
+12-14 17:16:37.590  9164  9164 I IsleCraft: event=mute muted=false
+12-14 17:17:22.433  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_210s n=1024 avg_ms=37.86 p95_ms=133.33 max_ms=500.00 est_hz=26.4 jank16=1413 severe33=930
+12-14 17:17:49.832  9164  9164 I IsleCraft: event=timelapse_start frames=4 stepDelayMs=1200
+12-14 17:17:49.856  9164  9164 I IsleCraft: event=timelapse_step step=1/4 layer=0 tris=6429
+12-14 17:17:50.331  9164  9164 I IsleCraft3D: event=mesh_sync rev=9 uploader=raw_mesh dirty=7/7 tris=6429 kotlin_rebuild_ms=9.120 sdk_upload_ms=414.545 e2e_update_ms=492.851 cutaway=false timelapse=true
+12-14 17:17:51.072  9164  9164 I IsleCraft: event=timelapse_step step=2/4 layer=0 tris=10840
+12-14 17:17:51.266  9164  9164 I IsleCraft3D: event=mesh_sync rev=10 uploader=raw_mesh dirty=7/7 tris=10840 kotlin_rebuild_ms=16.094 sdk_upload_ms=180.150 e2e_update_ms=210.105 cutaway=false timelapse=true
+12-14 17:17:52.300  9164  9164 I IsleCraft: event=timelapse_step step=3/4 layer=1 tris=13061
+12-14 17:17:52.437  9164  9164 I IsleCraft3D: event=mesh_sync rev=11 uploader=raw_mesh dirty=6/7 tris=13061 kotlin_rebuild_ms=11.460 sdk_upload_ms=123.228 e2e_update_ms=151.568 cutaway=false timelapse=true
+12-14 17:17:53.521  9164  9164 I IsleCraft: event=timelapse_step step=4/4 layer=2 tris=13689
+12-14 17:17:53.631  9164  9164 I IsleCraft3D: event=mesh_sync rev=12 uploader=raw_mesh dirty=4/7 tris=13689 kotlin_rebuild_ms=16.016 sdk_upload_ms=104.669 e2e_update_ms=128.974 cutaway=false timelapse=true
+12-14 17:17:54.745  9164  9164 I IsleCraft: event=timelapse_done frames=4 skipped_redundant_upload=true
+12-14 17:18:04.014  9164  9164 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=24 rules=11/12 tris=13386 buildMs=37.00
+12-14 17:18:04.301  9164  9164 I IsleCraft3D: event=mesh_sync rev=13 uploader=raw_mesh dirty=7/7 tris=13386 kotlin_rebuild_ms=36.996 sdk_upload_ms=278.916 e2e_update_ms=324.769 cutaway=false timelapse=false
+12-14 17:18:12.606  9164  9164 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=26 rules=12/12 tris=15401 buildMs=15.01
+12-14 17:18:12.819  9164  9164 I IsleCraft3D: event=mesh_sync rev=14 uploader=raw_mesh dirty=7/7 tris=15401 kotlin_rebuild_ms=15.011 sdk_upload_ms=202.426 e2e_update_ms=230.271 cutaway=false timelapse=false
+12-14 17:18:26.610  9164  9164 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=7.80
+12-14 17:18:26.819  9164  9164 I IsleCraft3D: event=mesh_sync rev=15 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=7.803 sdk_upload_ms=194.089 e2e_update_ms=217.340 cutaway=false timelapse=false
+12-14 17:18:28.953  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_277s n=1024 avg_ms=25.08 p95_ms=50.00 max_ms=500.00 est_hz=39.9 jank16=1828 severe33=1181
+12-14 17:18:35.477  9164  9164 I IsleCraft: event=preset:starter_isle style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=12.86
+12-14 17:18:35.863  9164  9164 I IsleCraft3D: event=mesh_sync rev=16 uploader=raw_mesh dirty=7/7 tris=2116 kotlin_rebuild_ms=12.856 sdk_upload_ms=153.811 e2e_update_ms=420.657 cutaway=false timelapse=false
+12-14 17:19:12.137  9164  9164 I IsleCraft: event=layer layer=1 cutaway=false
+12-14 17:19:19.875  9164  9164 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=2.40
+12-14 17:19:19.947  9164  9164 I IsleCraft3D: event=mesh_sync rev=17 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=2.402 sdk_upload_ms=59.807 e2e_update_ms=78.517 cutaway=false timelapse=false
+12-14 17:19:35.709  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.15
+12-14 17:19:35.878  9164  9164 I IsleCraft3D: event=mesh_sync rev=18 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=4.149 sdk_upload_ms=116.927 e2e_update_ms=171.827 cutaway=false timelapse=false
+12-14 17:19:40.944  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_347s n=1024 avg_ms=30.79 p95_ms=100.00 max_ms=383.33 est_hz=32.5 jank16=2306 severe33=1498
+12-14 17:20:11.238  9164  9164 I IsleCraft: event=redo style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=5.88
+12-14 17:20:11.498  9164  9164 I IsleCraft3D: event=mesh_sync rev=19 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=5.882 sdk_upload_ms=243.601 e2e_update_ms=266.654 cutaway=false timelapse=false
+12-14 17:20:38.089  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=2.19
+12-14 17:20:38.250  9164  9164 I IsleCraft3D: event=mesh_sync rev=20 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=2.189 sdk_upload_ms=136.398 e2e_update_ms=163.769 cutaway=false timelapse=false
+12-14 17:20:42.121  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_409s n=1024 avg_ms=71.60 p95_ms=200.00 max_ms=500.00 est_hz=14.0 jank16=2823 severe33=1936
+12-14 17:21:00.041  9164  9164 I IsleCraft: event=focus_hint target=(1,0,1) brush=house title=丰盈浮岛
+12-14 17:21:02.744  9164  9164 I IsleCraft: event=export format=isle.json subdir=soak bytes=1003 exportMs=31.7 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.isle.json
+12-14 17:21:03.880  9164  9164 I IsleCraft: event=export format=obj subdir=soak bytes=425740 exportMs=53.1 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.obj
+12-14 17:21:05.435  9164  9164 I IsleCraft: event=export format=stl subdir=soak bytes=105884 exportMs=53.4 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.stl
+12-14 17:21:06.534  9164  9164 I IsleCraft: event=import_json style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:21:07.790  9164  9164 I IsleCraft: status island=素岩初境 style=jiangnan time=day cells=11 bridges=1 pavilions=0 falls=0 lanterns=2 rules=6/12 tris=2116 cards=0/8 cutaway=false muted=false uploader=raw_mesh dirty=3/7 sdkUploadMs=136.40 e2eMs=163.77
+12-14 17:21:16.087  9164  9164 I IsleCraft: event=time style=jiangnan time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:21:29.028  9164  9164 I IsleCraft: event=camera preset=eye_bridge
+12-14 17:21:45.724  9164  9164 I IsleCraft: event=style style=mountain_town time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:21:48.785  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_476s n=1024 avg_ms=35.82 p95_ms=116.67 max_ms=266.67 est_hz=27.9 jank16=3452 severe33=2420
+12-14 17:21:54.706  9164  9164 I IsleCraft: event=time style=mountain_town time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:22:01.986  9164  9164 I IsleCraft: event=camera preset=top_canal
+12-14 17:22:09.071  9164  9164 I IsleCraft: event=style style=azure_isle time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:22:15.981  9164  9164 I IsleCraft: event=time style=azure_isle time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:22:23.614  9164  9164 I IsleCraft: event=camera preset=low_cliff
+12-14 17:22:31.012  9164  9164 I IsleCraft: event=style style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=6.76
+12-14 17:22:37.927  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:22:45.314  9164  9164 I IsleCraft: event=cutaway enabled=true maxLayer=0 tris=2116
+12-14 17:22:48.364  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_536s n=1024 avg_ms=21.18 p95_ms=50.00 max_ms=216.67 est_hz=47.2 jank16=3750 severe33=2583
+12-14 17:22:55.835  9164  9164 I IsleCraft: event=cutaway enabled=false maxLayer=0 tris=2116
+12-14 17:23:22.780  9164  9164 I IsleCraft: event=mute muted=true
+12-14 17:23:29.585  9164  9164 I IsleCraft: event=mute muted=false
+12-14 17:23:48.507  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_596s n=1024 avg_ms=20.46 p95_ms=33.33 max_ms=416.67 est_hz=48.9 jank16=4171 severe33=2803
+12-14 17:24:15.871  9164  9164 I IsleCraft: event=timelapse_start frames=2 stepDelayMs=1200
+12-14 17:24:15.876  9164  9164 I IsleCraft: event=timelapse_step step=1/2 layer=0 tris=2083
+12-14 17:24:16.142  9164  9164 I IsleCraft3D: event=mesh_sync rev=21 uploader=raw_mesh dirty=5/7 tris=2083 kotlin_rebuild_ms=4.137 sdk_upload_ms=166.042 e2e_update_ms=270.255 cutaway=false timelapse=true
+12-14 17:24:17.232  9164  9164 I IsleCraft: event=timelapse_step step=2/2 layer=0 tris=2116
+12-14 17:24:17.367  9164  9164 I IsleCraft3D: event=mesh_sync rev=22 uploader=raw_mesh dirty=5/7 tris=2116 kotlin_rebuild_ms=6.429 sdk_upload_ms=123.653 e2e_update_ms=142.486 cutaway=false timelapse=true
+12-14 17:24:18.620  9164  9164 I IsleCraft: event=timelapse_done frames=2 skipped_redundant_upload=true
+12-14 17:24:29.883  9164  9164 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=24 rules=11/12 tris=13386 buildMs=23.04
+12-14 17:24:30.421  9164  9164 I IsleCraft3D: event=mesh_sync rev=23 uploader=raw_mesh dirty=7/7 tris=13386 kotlin_rebuild_ms=23.043 sdk_upload_ms=495.810 e2e_update_ms=560.738 cutaway=false timelapse=false
+12-14 17:24:39.789  9164  9164 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=26 rules=12/12 tris=15401 buildMs=15.85
+12-14 17:24:40.097  9164  9164 I IsleCraft3D: event=mesh_sync rev=24 uploader=raw_mesh dirty=7/7 tris=15401 kotlin_rebuild_ms=15.853 sdk_upload_ms=299.929 e2e_update_ms=324.515 cutaway=false timelapse=false
+12-14 17:24:50.206  9164  9164 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=18.67
+12-14 17:24:50.647  9164  9164 I IsleCraft3D: event=mesh_sync rev=25 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=18.672 sdk_upload_ms=434.095 e2e_update_ms=457.731 cutaway=false timelapse=false
+12-14 17:24:53.718  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_660s n=1024 avg_ms=26.55 p95_ms=83.33 max_ms=450.00 est_hz=37.7 jank16=4665 severe33=3116
+12-14 17:25:08.687  9164  9164 I IsleCraft: event=preset:starter_isle style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=2.52
+12-14 17:25:09.043  9164  9164 I IsleCraft3D: event=mesh_sync rev=26 uploader=raw_mesh dirty=7/7 tris=2116 kotlin_rebuild_ms=2.518 sdk_upload_ms=344.840 e2e_update_ms=359.183 cutaway=false timelapse=false
+12-14 17:25:57.698  9164  9164 I IsleCraft: event=layer layer=1 cutaway=false
+12-14 17:26:11.374  9164  9164 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.51
+12-14 17:26:11.484  9164  9164 I IsleCraft3D: event=mesh_sync rev=27 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=4.511 sdk_upload_ms=93.585 e2e_update_ms=117.077 cutaway=false timelapse=false
+12-14 17:26:13.919  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_742s n=1024 avg_ms=33.66 p95_ms=100.00 max_ms=333.33 est_hz=29.7 jank16=5440 severe33=3690
+12-14 17:26:20.699  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:26:20.774  9164  9164 I IsleCraft3D: event=mesh_sync rev=28 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=4.165 sdk_upload_ms=65.301 e2e_update_ms=79.658 cutaway=false timelapse=false
+12-14 17:26:29.589  9164  9164 I IsleCraft: event=redo style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.94
+12-14 17:26:29.691  9164  9164 I IsleCraft3D: event=mesh_sync rev=29 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.938 sdk_upload_ms=97.702 e2e_update_ms=105.639 cutaway=false timelapse=false
+12-14 17:26:37.958  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.87
+12-14 17:26:38.023  9164  9164 I IsleCraft3D: event=mesh_sync rev=30 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=4.866 sdk_upload_ms=53.232 e2e_update_ms=71.483 cutaway=false timelapse=false
+12-14 17:26:45.137  9164  9164 I IsleCraft: event=focus_hint target=(1,0,1) brush=house title=丰盈浮岛
+12-14 17:26:47.245  9164  9164 I IsleCraft: event=export format=isle.json subdir=soak bytes=1003 exportMs=13.7 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.isle.json
+12-14 17:26:48.240  9164  9164 I IsleCraft: event=export format=obj subdir=soak bytes=425740 exportMs=18.9 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.obj
+12-14 17:26:49.660  9164  9164 I IsleCraft: event=export format=stl subdir=soak bytes=105884 exportMs=41.3 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.stl
+12-14 17:26:50.863  9164  9164 I IsleCraft: event=import_json style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:26:51.960  9164  9164 I IsleCraft: status island=素岩初境 style=jiangnan time=day cells=11 bridges=1 pavilions=0 falls=0 lanterns=2 rules=6/12 tris=2116 cards=0/8 cutaway=false muted=false uploader=raw_mesh dirty=3/7 sdkUploadMs=53.23 e2eMs=71.48
+12-14 17:26:56.834  9164  9164 I IsleCraft: event=time style=jiangnan time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:27:03.130  9164  9164 I IsleCraft: event=camera preset=eye_bridge
+12-14 17:27:09.869  9164  9164 I IsleCraft: event=style style=mountain_town time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:27:16.259  9164  9164 I IsleCraft: event=time style=mountain_town time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:27:18.593  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_806s n=1024 avg_ms=19.17 p95_ms=33.33 max_ms=133.33 est_hz=52.2 jank16=5812 severe33=3900
+12-14 17:27:23.464  9164  9164 I IsleCraft: event=camera preset=top_canal
+12-14 17:27:30.206  9164  9164 I IsleCraft: event=style style=azure_isle time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:27:36.687  9164  9164 I IsleCraft: event=time style=azure_isle time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:27:43.715  9164  9164 I IsleCraft: event=camera preset=low_cliff
+12-14 17:27:52.907  9164  9164 I IsleCraft: event=style style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.34
+12-14 17:27:59.668  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:28:05.977  9164  9164 I IsleCraft: event=cutaway enabled=true maxLayer=0 tris=2116
+12-14 17:28:12.750  9164  9164 I IsleCraft: event=cutaway enabled=false maxLayer=0 tris=2116
+12-14 17:28:28.789  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_876s n=1024 avg_ms=26.73 p95_ms=100.00 max_ms=233.33 est_hz=37.4 jank16=6161 severe33=4101
+12-14 17:29:26.371  9164  9164 I IsleCraft: event=mute muted=true
+12-14 17:29:28.797  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_936s n=1024 avg_ms=55.83 p95_ms=150.00 max_ms=333.33 est_hz=17.9 jank16=6736 severe33=4618
+12-14 17:29:33.664  9164  9164 I IsleCraft: event=mute muted=false
+12-14 17:30:05.901  9164  9164 I IsleCraft: event=timelapse_start frames=2 stepDelayMs=1200
+12-14 17:30:05.907  9164  9164 I IsleCraft: event=timelapse_step step=1/2 layer=0 tris=2083
+12-14 17:30:06.079  9164  9164 I IsleCraft3D: event=mesh_sync rev=31 uploader=raw_mesh dirty=5/7 tris=2083 kotlin_rebuild_ms=3.222 sdk_upload_ms=166.507 e2e_update_ms=177.924 cutaway=false timelapse=true
+12-14 17:30:07.118  9164  9164 I IsleCraft: event=timelapse_step step=2/2 layer=0 tris=2116
+12-14 17:30:07.162  9164  9164 I IsleCraft3D: event=mesh_sync rev=32 uploader=raw_mesh dirty=5/7 tris=2116 kotlin_rebuild_ms=3.957 sdk_upload_ms=42.181 e2e_update_ms=47.982 cutaway=false timelapse=true
+12-14 17:30:08.338  9164  9164 I IsleCraft: event=timelapse_done frames=2 skipped_redundant_upload=true
+12-14 17:30:18.197  9164  9164 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=24 rules=11/12 tris=13386 buildMs=7.19
+12-14 17:30:18.374  9164  9164 I IsleCraft3D: event=mesh_sync rev=33 uploader=raw_mesh dirty=7/7 tris=13386 kotlin_rebuild_ms=7.194 sdk_upload_ms=170.420 e2e_update_ms=183.901 cutaway=false timelapse=false
+12-14 17:30:25.983  9164  9164 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=26 rules=12/12 tris=15401 buildMs=11.44
+12-14 17:30:26.147  9164  9164 I IsleCraft3D: event=mesh_sync rev=34 uploader=raw_mesh dirty=7/7 tris=15401 kotlin_rebuild_ms=11.439 sdk_upload_ms=154.553 e2e_update_ms=176.274 cutaway=false timelapse=false
+12-14 17:30:28.070  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_996s n=1024 avg_ms=18.18 p95_ms=16.67 max_ms=283.33 est_hz=55.0 jank16=6844 severe33=4674
+12-14 17:30:32.856  9164  9164 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=5.58
+12-14 17:30:32.967  9164  9164 I IsleCraft3D: event=mesh_sync rev=35 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=5.585 sdk_upload_ms=105.120 e2e_update_ms=117.233 cutaway=false timelapse=false
+12-14 17:30:39.141  9164  9164 I IsleCraft: event=preset:starter_isle style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.07
+12-14 17:30:39.261  9164  9164 I IsleCraft3D: event=mesh_sync rev=36 uploader=raw_mesh dirty=7/7 tris=2116 kotlin_rebuild_ms=3.072 sdk_upload_ms=116.646 e2e_update_ms=123.726 cutaway=false timelapse=false
+12-14 17:31:00.588  9164  9164 I IsleCraft: event=layer layer=1 cutaway=false
+12-14 17:31:05.970  9164  9164 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.79
+12-14 17:31:06.036  9164  9164 I IsleCraft3D: event=mesh_sync rev=37 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=3.788 sdk_upload_ms=62.499 e2e_update_ms=71.832 cutaway=false timelapse=false
+12-14 17:31:12.035  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.33
+12-14 17:31:12.078  9164  9164 I IsleCraft3D: event=mesh_sync rev=38 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.330 sdk_upload_ms=37.649 e2e_update_ms=44.320 cutaway=false timelapse=false
+12-14 17:31:18.287  9164  9164 I IsleCraft: event=redo style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.64
+12-14 17:31:18.339  9164  9164 I IsleCraft3D: event=mesh_sync rev=39 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.643 sdk_upload_ms=47.173 e2e_update_ms=55.108 cutaway=false timelapse=false
+12-14 17:31:25.700  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.00
+12-14 17:31:25.736  9164  9164 I IsleCraft3D: event=mesh_sync rev=40 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=2.997 sdk_upload_ms=29.192 e2e_update_ms=39.337 cutaway=false timelapse=false
+12-14 17:31:28.162  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1056s n=1024 avg_ms=19.24 p95_ms=33.33 max_ms=150.00 est_hz=52.0 jank16=6991 severe33=4736
+12-14 17:31:33.374  9164  9164 I IsleCraft: event=focus_hint target=(1,0,1) brush=house title=丰盈浮岛
+12-14 17:31:35.366  9164  9164 I IsleCraft: event=export format=isle.json subdir=soak bytes=1003 exportMs=10.6 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.isle.json
+12-14 17:31:36.472  9164  9164 I IsleCraft: event=export format=obj subdir=soak bytes=425740 exportMs=29.0 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.obj
+12-14 17:31:37.800  9164  9164 I IsleCraft: event=export format=stl subdir=soak bytes=105884 exportMs=30.4 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.stl
+12-14 17:31:39.040  9164  9164 I IsleCraft: event=import_json style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:31:40.064  9164  9164 I IsleCraft: status island=素岩初境 style=jiangnan time=day cells=11 bridges=1 pavilions=0 falls=0 lanterns=2 rules=6/12 tris=2116 cards=0/8 cutaway=false muted=false uploader=raw_mesh dirty=3/7 sdkUploadMs=29.19 e2eMs=39.34
+12-14 17:31:40.215  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:31:40.484  9164  9164 I IsleCraft: event=time style=jiangnan time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:31:49.411  9164  9164 I IsleCraft: event=time style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:31:56.417  9164  9164 I IsleCraft: event=time style=jiangnan time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:32:03.327  9164  9164 I IsleCraft: event=camera preset=eye_bridge
+12-14 17:32:10.452  9164  9164 I IsleCraft: event=style style=mountain_town time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:32:17.024  9164  9164 I IsleCraft: event=time style=mountain_town time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:32:23.574  9164  9164 I IsleCraft: event=camera preset=top_canal
+12-14 17:32:30.536  9164  9164 I IsleCraft: event=style style=azure_isle time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:32:32.777  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1121s n=1024 avg_ms=18.05 p95_ms=16.67 max_ms=83.33 est_hz=55.4 jank16=7323 severe33=4892
+12-14 17:32:37.817  9164  9164 I IsleCraft: event=time style=azure_isle time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:32:44.097  9164  9164 I IsleCraft: event=camera preset=low_cliff
+12-14 17:32:51.266  9164  9164 I IsleCraft: event=style style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.23
+12-14 17:32:58.103  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:33:04.910  9164  9164 I IsleCraft: event=cutaway enabled=true maxLayer=0 tris=2116
+12-14 17:33:13.453  9164  9164 I IsleCraft: event=cutaway enabled=false maxLayer=0 tris=2116
+12-14 17:33:35.782  9164  9164 I IsleCraft: event=mute muted=true
+12-14 17:33:38.008  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1186s n=1024 avg_ms=20.59 p95_ms=50.00 max_ms=133.33 est_hz=48.6 jank16=7631 severe33=5041
+12-14 17:33:42.648  9164  9164 I IsleCraft: event=mute muted=false
+12-14 17:34:23.795  9164  9164 I IsleCraft: event=timelapse_start frames=2 stepDelayMs=1200
+12-14 17:34:23.801  9164  9164 I IsleCraft: event=timelapse_step step=1/2 layer=0 tris=2083
+12-14 17:34:24.068  9164  9164 I IsleCraft3D: event=mesh_sync rev=41 uploader=raw_mesh dirty=5/7 tris=2083 kotlin_rebuild_ms=4.193 sdk_upload_ms=240.924 e2e_update_ms=272.949 cutaway=false timelapse=true
+12-14 17:34:25.004  9164  9164 I IsleCraft: event=timelapse_step step=2/2 layer=0 tris=2116
+12-14 17:34:25.079  9164  9164 I IsleCraft3D: event=mesh_sync rev=42 uploader=raw_mesh dirty=5/7 tris=2116 kotlin_rebuild_ms=1.578 sdk_upload_ms=67.663 e2e_update_ms=76.814 cutaway=false timelapse=true
+12-14 17:34:26.208  9164  9164 I IsleCraft: event=timelapse_done frames=2 skipped_redundant_upload=true
+12-14 17:34:39.302  9164  9164 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=24 rules=11/12 tris=13386 buildMs=12.85
+12-14 17:34:39.507  9164  9164 I IsleCraft3D: event=mesh_sync rev=43 uploader=raw_mesh dirty=7/7 tris=13386 kotlin_rebuild_ms=12.851 sdk_upload_ms=196.036 e2e_update_ms=218.294 cutaway=false timelapse=false
+12-14 17:34:41.605  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1249s n=1024 avg_ms=23.32 p95_ms=50.00 max_ms=333.33 est_hz=42.9 jank16=7990 severe33=5210
+12-14 17:34:47.836  9164  9164 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=26 rules=12/12 tris=15401 buildMs=18.14
+12-14 17:34:48.054  9164  9164 I IsleCraft3D: event=mesh_sync rev=44 uploader=raw_mesh dirty=7/7 tris=15401 kotlin_rebuild_ms=18.142 sdk_upload_ms=214.918 e2e_update_ms=236.779 cutaway=false timelapse=false
+12-14 17:34:57.516  9164  9164 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=9.19
+12-14 17:34:57.847  9164  9164 I IsleCraft3D: event=mesh_sync rev=45 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=9.191 sdk_upload_ms=318.471 e2e_update_ms=340.817 cutaway=false timelapse=false
+12-14 17:35:05.388  9164  9164 I IsleCraft: event=preset:starter_isle style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.66
+12-14 17:35:05.496  9164  9164 I IsleCraft3D: event=mesh_sync rev=46 uploader=raw_mesh dirty=7/7 tris=2116 kotlin_rebuild_ms=1.661 sdk_upload_ms=106.900 e2e_update_ms=110.779 cutaway=false timelapse=false
+12-14 17:35:35.303  9164  9164 I IsleCraft: event=layer layer=1 cutaway=false
+12-14 17:35:44.359  9164  9164 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=3.26
+12-14 17:35:44.468  9164  9164 I IsleCraft3D: event=mesh_sync rev=47 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=3.264 sdk_upload_ms=96.219 e2e_update_ms=114.634 cutaway=false timelapse=false
+12-14 17:35:47.420  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1315s n=1024 avg_ms=27.52 p95_ms=83.33 max_ms=333.33 est_hz=36.3 jank16=8412 severe33=5473
+12-14 17:35:56.149  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.81
+12-14 17:35:56.213  9164  9164 I IsleCraft3D: event=mesh_sync rev=48 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.809 sdk_upload_ms=59.169 e2e_update_ms=66.396 cutaway=false timelapse=false
+12-14 17:36:03.578  9164  9164 I IsleCraft: event=redo style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.37
+12-14 17:36:03.686  9164  9164 I IsleCraft3D: event=mesh_sync rev=49 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.372 sdk_upload_ms=103.017 e2e_update_ms=113.865 cutaway=false timelapse=false
+12-14 17:36:18.803  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=2.29
+12-14 17:36:18.890  9164  9164 I IsleCraft3D: event=mesh_sync rev=50 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=2.288 sdk_upload_ms=69.938 e2e_update_ms=90.300 cutaway=false timelapse=false
+12-14 17:36:29.122  9164  9164 I IsleCraft: event=focus_hint target=(1,0,1) brush=house title=丰盈浮岛
+12-14 17:36:31.592  9164  9164 I IsleCraft: event=export format=isle.json subdir=soak bytes=1003 exportMs=30.4 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.isle.json
+12-14 17:36:32.835  9164  9164 I IsleCraft: event=export format=obj subdir=soak bytes=425740 exportMs=81.0 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.obj
+12-14 17:36:34.258  9164  9164 I IsleCraft: event=export format=stl subdir=soak bytes=105884 exportMs=10.2 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.stl
+12-14 17:36:35.661  9164  9164 I IsleCraft: event=import_json style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:36:36.632  9164  9164 I IsleCraft: status island=素岩初境 style=jiangnan time=day cells=11 bridges=1 pavilions=0 falls=0 lanterns=2 rules=6/12 tris=2116 cards=0/8 cutaway=false muted=false uploader=raw_mesh dirty=3/7 sdkUploadMs=69.94 e2eMs=90.30
+12-14 17:36:43.399  9164  9164 I IsleCraft: event=time style=jiangnan time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:36:52.288  9164  9164 I IsleCraft: event=camera preset=eye_bridge
+12-14 17:36:55.090  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1383s n=1024 avg_ms=33.90 p95_ms=116.67 max_ms=333.33 est_hz=29.5 jank16=8963 severe33=5869
+12-14 17:37:02.186  9164  9164 I IsleCraft: event=style style=mountain_town time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:37:15.865  9164  9164 I IsleCraft: event=time style=mountain_town time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:37:23.257  9164  9164 I IsleCraft: event=camera preset=top_canal
+12-14 17:37:43.615  9164  9164 I IsleCraft: event=style style=azure_isle time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:37:55.541  9164  9164 I IsleCraft: event=time style=azure_isle time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:37:58.544  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1446s n=1024 avg_ms=35.50 p95_ms=116.67 max_ms=350.00 est_hz=28.2 jank16=9503 severe33=6245
+12-14 17:38:06.283  9164  9164 I IsleCraft: event=camera preset=low_cliff
+12-14 17:38:16.189  9164  9164 I IsleCraft: event=style style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.33
+12-14 17:38:24.180  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:38:32.116  9164  9164 I IsleCraft: event=cutaway enabled=true maxLayer=0 tris=2116
+12-14 17:38:39.544  9164  9164 I IsleCraft: event=cutaway enabled=false maxLayer=0 tris=2116
+12-14 17:38:59.882  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1508s n=1024 avg_ms=28.01 p95_ms=83.33 max_ms=250.00 est_hz=35.7 jank16=10023 severe33=6531
+12-14 17:39:05.205  9164  9164 I IsleCraft: event=mute muted=true
+12-14 17:39:13.387  9164  9164 I IsleCraft: event=mute muted=false
+12-14 17:39:54.138  9164  9164 I IsleCraft: event=timelapse_start frames=2 stepDelayMs=1200
+12-14 17:39:54.148  9164  9164 I IsleCraft: event=timelapse_step step=1/2 layer=0 tris=2083
+12-14 17:39:54.424  9164  9164 I IsleCraft3D: event=mesh_sync rev=51 uploader=raw_mesh dirty=5/7 tris=2083 kotlin_rebuild_ms=4.384 sdk_upload_ms=210.047 e2e_update_ms=284.456 cutaway=false timelapse=true
+12-14 17:39:55.502  9164  9164 I IsleCraft: event=timelapse_step step=2/2 layer=0 tris=2116
+12-14 17:39:55.671  9164  9164 I IsleCraft3D: event=mesh_sync rev=52 uploader=raw_mesh dirty=5/7 tris=2116 kotlin_rebuild_ms=1.582 sdk_upload_ms=157.949 e2e_update_ms=170.429 cutaway=false timelapse=true
+12-14 17:39:56.706  9164  9164 I IsleCraft: event=timelapse_done frames=2 skipped_redundant_upload=true
+12-14 17:40:02.385  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1570s n=1024 avg_ms=22.88 p95_ms=66.67 max_ms=333.33 est_hz=43.7 jank16=10387 severe33=6753
+12-14 17:40:09.397  9164  9164 I IsleCraft: event=preset:cloud_pavilions style=mountain_town time=dusk cells=77 bridges=2 pavilions=3 gables=5 falls=0 lanterns=24 rules=11/12 tris=13386 buildMs=43.71
+12-14 17:40:10.101  9164  9164 I IsleCraft3D: event=mesh_sync rev=53 uploader=raw_mesh dirty=7/7 tris=13386 kotlin_rebuild_ms=43.706 sdk_upload_ms=665.271 e2e_update_ms=744.083 cutaway=false timelapse=false
+12-14 17:40:21.920  9164  9164 I IsleCraft: event=preset:twin_bridge_alley style=jiangnan time=night cells=64 bridges=6 pavilions=1 gables=5 falls=4 lanterns=26 rules=12/12 tris=15401 buildMs=23.60
+12-14 17:40:22.602  9164  9164 I IsleCraft3D: event=mesh_sync rev=54 uploader=raw_mesh dirty=7/7 tris=15401 kotlin_rebuild_ms=23.596 sdk_upload_ms=655.630 e2e_update_ms=708.227 cutaway=false timelapse=false
+12-14 17:40:34.110  9164  9164 I IsleCraft: event=preset:sea_beacon_isle style=azure_isle time=day cells=60 bridges=3 pavilions=1 gables=5 falls=0 lanterns=21 rules=11/12 tris=12032 buildMs=53.20
+12-14 17:40:34.407  9164  9164 I IsleCraft3D: event=mesh_sync rev=55 uploader=raw_mesh dirty=7/7 tris=12032 kotlin_rebuild_ms=53.199 sdk_upload_ms=274.559 e2e_update_ms=351.185 cutaway=false timelapse=false
+12-14 17:40:43.707  9164  9164 I IsleCraft: event=preset:starter_isle style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.80
+12-14 17:40:43.866  9164  9164 I IsleCraft3D: event=mesh_sync rev=56 uploader=raw_mesh dirty=7/7 tris=2116 kotlin_rebuild_ms=1.800 sdk_upload_ms=147.626 e2e_update_ms=160.216 cutaway=false timelapse=false
+12-14 17:41:10.255  9164  9164 I IsleCraft: event=layer layer=1 cutaway=false
+12-14 17:41:18.185  9164  9164 I IsleCraft: event=tap(4,1,4)->stone style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.88
+12-14 17:41:18.287  9164  9164 I IsleCraft3D: event=mesh_sync rev=57 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.875 sdk_upload_ms=99.828 e2e_update_ms=105.202 cutaway=false timelapse=false
+12-14 17:41:20.709  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1648s n=1024 avg_ms=20.18 p95_ms=33.33 max_ms=150.00 est_hz=49.5 jank16=10861 severe33=7037
+12-14 17:41:26.960  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.78
+12-14 17:41:27.066  9164  9164 I IsleCraft3D: event=mesh_sync rev=58 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=4.785 sdk_upload_ms=91.453 e2e_update_ms=111.965 cutaway=false timelapse=false
+12-14 17:41:33.985  9164  9164 I IsleCraft: event=redo style=jiangnan time=day cells=12 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.43
+12-14 17:41:34.040  9164  9164 I IsleCraft3D: event=mesh_sync rev=59 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.432 sdk_upload_ms=49.141 e2e_update_ms=58.075 cutaway=false timelapse=false
+12-14 17:41:41.603  9164  9164 I IsleCraft: event=undo style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=1.75
+12-14 17:41:41.668  9164  9164 I IsleCraft3D: event=mesh_sync rev=60 uploader=raw_mesh dirty=3/7 tris=2116 kotlin_rebuild_ms=1.753 sdk_upload_ms=46.359 e2e_update_ms=68.300 cutaway=false timelapse=false
+12-14 17:41:49.197  9164  9164 I IsleCraft: event=focus_hint target=(1,0,1) brush=house title=丰盈浮岛
+12-14 17:41:51.205  9164  9164 I IsleCraft: event=export format=isle.json subdir=soak bytes=1003 exportMs=16.4 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.isle.json
+12-14 17:41:52.393  9164  9164 I IsleCraft: event=export format=obj subdir=soak bytes=425740 exportMs=42.0 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.obj
+12-14 17:41:53.641  9164  9164 I IsleCraft: event=export format=stl subdir=soak bytes=105884 exportMs=30.5 verts=4526 tris=2116 boundsMm=63.9x48.7x57.3 buckets=6 code=ISLE-7767E10A path=/storage/emulated/0/Android/data/com.bykite.islecraft/files/exports/soak/starter_isle.stl
+12-14 17:41:54.901  9164  9164 I IsleCraft: event=import_json style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:41:56.078  9164  9164 I IsleCraft: status island=素岩初境 style=jiangnan time=day cells=11 bridges=1 pavilions=0 falls=0 lanterns=2 rules=6/12 tris=2116 cards=0/8 cutaway=false muted=false uploader=raw_mesh dirty=3/7 sdkUploadMs=46.36 e2eMs=68.30
+12-14 17:42:01.267  9164  9164 I IsleCraft: event=time style=jiangnan time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:42:09.939  9164  9164 I IsleCraft: event=camera preset=eye_bridge
+12-14 17:42:18.832  9164  9164 I IsleCraft: event=style style=mountain_town time=dusk cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:42:21.284  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1709s n=1024 avg_ms=25.13 p95_ms=66.67 max_ms=233.33 est_hz=39.8 jank16=11309 severe33=7298
+12-14 17:42:27.695  9164  9164 I IsleCraft: event=time style=mountain_town time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:42:35.401  9164  9164 I IsleCraft: event=camera preset=top_canal
+12-14 17:42:43.036  9164  9164 I IsleCraft: event=style style=azure_isle time=night cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:42:50.218  9164  9164 I IsleCraft: event=time style=azure_isle time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:42:57.145  9164  9164 I IsleCraft: event=camera preset=low_cliff
+12-14 17:43:04.789  9164  9164 I IsleCraft: event=style style=jiangnan time=day cells=11 bridges=1 pavilions=0 gables=0 falls=0 lanterns=2 rules=6/12 tris=2116 buildMs=4.16
+12-14 17:43:11.861  9164  9164 I IsleCraft: event=camera preset=hero_iso
+12-14 17:43:19.557  9164  9164 I IsleCraft: event=cutaway enabled=true maxLayer=0 tris=2116
+12-14 17:43:22.072  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1770s n=1024 avg_ms=21.45 p95_ms=50.00 max_ms=233.33 est_hz=46.6 jank16=11636 severe33=7472
+12-14 17:43:27.531  9164  9164 I IsleCraft: event=cutaway enabled=false maxLayer=0 tris=2116
+12-14 17:43:56.644  9164  9164 I IsleCraft: event=mute muted=true
+12-14 17:44:14.356  9164  9164 I IsleCraft: event=mute muted=false
+12-14 17:44:50.025  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_1856s n=1024 avg_ms=60.82 p95_ms=183.33 max_ms=500.00 est_hz=16.4 jank16=12359 severe33=7974
+12-14 17:45:52.416  9164  9164 I IsleCraftPerf: event=ui_frame_stats scenario=soak_final n=1024 avg_ms=73.71 p95_ms=216.67 max_ms=500.00 est_hz=13.6 jank16=12866 severe33=8383
+12-14 17:45:53.959  9164  9164 I IsleCraft: event=camera preset=hero_iso
