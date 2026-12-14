@@ -18,7 +18,7 @@ import com.pico.spatial.ui.foundation.dsl.launch
 class IsleCraftApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        Log.e("IsleCraft", "IsleCraftApplication onCreate: booting PICO Spatial app")
+        Log.i("IsleCraft", "IsleCraftApplication onCreate: booting PICO Spatial app")
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             registerDebugCommandReceiver()
         }
@@ -64,7 +64,7 @@ class IsleCraftApplication : Application() {
                         "status" -> {
                             val s = IsleCraftStore.uiState.value
                             val m = s.buildResult.metrics
-                            Log.e(
+                            Log.i(
                                 "IsleCraft",
                                 "status island=${s.islandName} style=${s.style.id} time=${s.timeOfDay.id} " +
                                     "cells=${m.totalOccupied} bridges=${m.archBridgeCount} pavilions=${m.evolvedPavilionCount} " +
@@ -76,6 +76,6 @@ class IsleCraftApplication : Application() {
             }
         }
         registerReceiver(receiver, IntentFilter("com.bykite.islecraft.DEBUG_CMD"), RECEIVER_EXPORTED)
-        Log.e("IsleCraft", "Debug command receiver registered (debuggable build only)")
+        Log.i("IsleCraft", "Debug command receiver registered (debuggable build only)")
     }
 }

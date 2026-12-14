@@ -282,6 +282,7 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
     var scaling by remember { mutableStateOf(false) }
     var spinTick by remember { mutableLongStateOf(0L) }
     var lastSpinTick by remember { mutableLongStateOf(0L) }
+    var rootEntity by remember { mutableStateOf<Entity?>(null) }
 
     LaunchedEffect(state.autoRotate) {
         while (state.autoRotate) {
@@ -292,7 +293,8 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
 
     DisposableEffect(holder) {
         onDispose {
-            Log.e(TAG, "IsleDioramaStage disposing 7-bucket ECS scene")
+            Log.i(TAG, "IsleDioramaStage disposing 7-bucket ECS scene")
+            rootEntity = null
             holder.disposeAll()
         }
     }
@@ -300,17 +302,17 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
     Box(modifier) {
         SpatialView(
             modifier = Modifier
-                .pointerInput(Unit) {
+                .pointerInput(rootEntity) {
                     detectSpatialDragGesture(
-                        targetedToEntity = holder.root?.let { TargetEntity.hit(it) },
+                        targetedToEntity = rootEntity?.let { TargetEntity.hit(it) },
                         context = context,
                         onDragEnd = {},
                         onDrag = { if (!scaling) dragDelta += it.dragAmount },
                     )
                 }
-                .pointerInput(Unit) {
+                .pointerInput(rootEntity) {
                     detectSpatialScaleGesture(
-                        targetedToEntity = holder.root?.let { TargetEntity.hit(it) },
+                        targetedToEntity = rootEntity?.let { TargetEntity.hit(it) },
                         context = context,
                         onScaleStart = {
                             scaling = true
@@ -326,6 +328,7 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
             initial = { content, attachments ->
                 try {
                     holder.create(state) { content.addEntity(it) }
+                    rootEntity = holder.root
                     holder.plaque = attachments.entity(PLAQUE_ATTACHMENT)?.apply {
                         components.get<TransformComponent>()?.apply {
                             setPosition(Vector3(0f, 0.405f, 0.34f))
@@ -333,7 +336,7 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                         }
                         content.addEntity(this)
                     }
-                    Log.e(
+                    Log.i(
                         TAG,
                         "Diorama initialized: buckets=7 verts=${state.buildResult.metrics.totalVertices} tris=${state.buildResult.metrics.totalTriangles}",
                     )

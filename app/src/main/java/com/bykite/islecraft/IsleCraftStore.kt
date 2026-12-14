@@ -89,7 +89,7 @@ object IsleCraftStore {
     }
 
     private fun logSnapshot(event: String, m: IsleMetrics, style: IsleStyle, time: TimeOfDay) {
-        Log.e(
+        Log.i(
             TAG,
             String.format(
                 Locale.US,
@@ -264,7 +264,7 @@ object IsleCraftStore {
             autoRotate = false,
             lastActionNote = "视角切至「${preset.titleZh}」",
         )
-        Log.e(TAG, "event=camera preset=${preset.id}")
+        Log.i(TAG, "event=camera preset=${preset.id}")
     }
 
     fun exportArtifact(context: Context, format: ExportFormat) {
@@ -272,7 +272,7 @@ object IsleCraftStore {
         val exportDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply {
             if (!exists()) mkdirs()
         }
-        val slug = state.activePresetId.ifBlank { "custom_isle" }
+        val slug = state.activePresetId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_isle" }
         val file = File(exportDir, "${slug}.${format.ext}")
         try {
             val content = when (format) {
@@ -302,7 +302,7 @@ object IsleCraftStore {
                 lastExportSummary = summary,
                 lastJsonPath = if (format == ExportFormat.JSON) file.absolutePath else state.lastJsonPath,
             )
-            Log.e(TAG, "event=export format=${format.ext} bytes=${content.length} path=${file.absolutePath}")
+            Log.i(TAG, "event=export format=${format.ext} bytes=${content.length} path=${file.absolutePath}")
         } catch (e: Exception) {
             Log.e(TAG, "Export failed: ${format.ext}", e)
             _uiState.value = state.copy(lastActionNote = "导出失败：${e.message}")
@@ -311,16 +311,24 @@ object IsleCraftStore {
 
     fun importLatestJson(context: Context) {
         val state = _uiState.value
+        val safeSlug = state.activePresetId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_isle" }
         val path = state.lastJsonPath ?: File(
             File(context.getExternalFilesDir(null) ?: context.filesDir, "exports"),
-            "${state.activePresetId.ifBlank { "custom_isle" }}.isle.json",
+            "${safeSlug}.isle.json",
         ).absolutePath
         val file = File(path)
         if (!file.exists()) {
             _uiState.value = state.copy(lastActionNote = "尚未找到可回读的 .isle.json，请先导出蓝图")
             return
         }
-        val parsed = IsleExporter.importJson(file.readText(Charsets.UTF_8))
+        val rawText = try {
+            file.readText(Charsets.UTF_8)
+        } catch (e: Exception) {
+            Log.e(TAG, "JSON read failed: ${file.absolutePath}", e)
+            _uiState.value = state.copy(lastActionNote = "蓝图读取失败：${e.message}")
+            return
+        }
+        val parsed = IsleExporter.importJson(rawText)
         parsed.onSuccess { bp ->
             history.commit(bp.grid)
             val rebuilt = IsleGrammarEngine.build(bp.grid)

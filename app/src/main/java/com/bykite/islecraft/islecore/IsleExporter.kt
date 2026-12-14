@@ -24,7 +24,7 @@ private data class BlueprintDto(
     val width: Int? = IsleSpec.GRID_W,
     val depth: Int? = IsleSpec.GRID_D,
     val height: Int? = IsleSpec.GRID_H,
-    val cells: List<CellDto>? = emptyList(),
+    val cells: List<CellDto?>? = emptyList(),
 )
 
 private data class CellDto(
@@ -64,7 +64,7 @@ object IsleExporter {
                 ?: IsleStyle.JIANGNAN
             val time = TimeOfDay.entries.firstOrNull { it.id.equals(dto.timeOfDay, ignoreCase = true) }
                 ?: TimeOfDay.DAY
-            val placements = dto.cells.orEmpty().mapNotNull { c ->
+            val placements = dto.cells.orEmpty().filterNotNull().mapNotNull { c ->
                 val t = CellType.fromId(c.type.orEmpty())
                 if (t == CellType.EMPTY) null
                 else if (c.x in 0 until IsleSpec.GRID_W &&
