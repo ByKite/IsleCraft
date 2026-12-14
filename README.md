@@ -33,7 +33,7 @@
 
 ### 4. 标准 3D 模型与轻量蓝图导出
 - **Wavefront `.OBJ`**：按 7 个材质桶分组（`g` / `usemtl`），导出后可直接导入 Blender 或 Unity 渲染。
-- **ASCII `.STL`**：自动缩放到约 150 mm 桌面摆件尺寸，兼容常见切片软件。
+- **ASCII `.STL`**：按满宽 10 格约 150 mm 比例导出 7 桶合并渲染网格，可用于 3D 预览与切片前处理。
 - **`.isle.json` 蓝图**：仅约 4–5 KB 的稀疏体素与氛围记录，支持本地无损回读复原与二次创作。
 
 ---
@@ -44,11 +44,11 @@
 
 | 指标 | 实测结果 |
 | :--- | :--- |
-| 纯 Kotlin 内核单测 | **37 / 37 通过**（`1.056 s`，含零退化三角面与法线单位化校验） |
-| 烟雨江南稳态重建（13,031 面） | **1.694 ms**（JVM 40 次采样均值） |
-| 云中悬阁稳态重建（12,476 面） | **0.619 ms**（JVM 40 次采样均值） |
-| 双桥水巷稳态重建（14,557 面） | **0.940 ms**（JVM 40 次采样均值） |
-| 碧海孤灯稳态重建（11,132 面） | **0.702 ms**（JVM 40 次采样均值） |
+| 纯 Kotlin 内核单测 | **41 / 41 通过**（含零退化三角面、法线单位化、跨预设撤销与冷启动恢复校验） |
+| 烟雨江南稳态重建（13,031 面） | **1.52–1.69 ms**（JVM 40 次采样均值） |
+| 云中悬阁稳态重建（12,476 面） | **0.61–0.62 ms**（JVM 40 次采样均值） |
+| 双桥水巷稳态重建（14,557 面） | **0.71–0.94 ms**（JVM 40 次采样均值） |
+| 碧海孤灯稳态重建（11,132 面） | **0.55–0.70 ms**（JVM 40 次采样均值） |
 | 设备端导出实测 | `twin_bridge_alley.obj` 3.13 MB / `misty_jiangnan.stl` 2.4 MB / `.isle.json` 4.9 KB |
 | 空间窗口与渲染桶 | 3 窗协同（1 Volumetric + 2 Planar），固定 7 个常驻 `ModelEntity` 桶 |
 
@@ -91,7 +91,7 @@ app/src/main/java/com/bykite/islecraft/
 ### 常用命令
 
 ```bash
-# 运行全部 37 项纯 Kotlin 内核单元测试
+# 运行全部 41 项纯 Kotlin 内核单元测试
 ./gradlew testDebugUnitTest
 
 # 构建 Debug APK
@@ -102,7 +102,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.bykite.islecraft/.LaunchActivity
 ```
 
-Windows PowerShell 下可直接执行稳定性压测脚本（默认在 `emulator-5554` 上连续运行 31 分钟并收集日志、内存采样与首尾截图）：
+Windows PowerShell 下可直接执行稳定性压测脚本（需独占模拟器或在多会话环境中先持有 `islecraft` 锁；默认在 `emulator-5554` 上连续运行 31 分钟，将压测导出隔离至 `exports/soak/`，并收集日志、内存采样与首尾截图）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\soak_30min.ps1

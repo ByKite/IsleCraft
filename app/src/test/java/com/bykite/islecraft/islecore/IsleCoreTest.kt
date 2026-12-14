@@ -634,6 +634,116 @@ class IsleCoreTest {
     }
 
     @Test
+    fun `29 weeping willow rule triggers for dual-sided and four-sided water flanked trees`() {
+        val dualSided = IsleGrid.empty()
+            .withCell(3, 0, 4, CellType.WATER)
+            .withCell(4, 0, 4, CellType.TREE)
+            .withCell(5, 0, 4, CellType.WATER)
+        val dualRes = IsleGrammarEngine.build(dualSided)
+        assertEquals("Water-Tree-Water must still evolve into a willow", 1, dualRes.metrics.willowTreeCount)
+        assertTrue(EvolutionRule.SCULPTED_CANOPY_TREE in dualRes.metrics.activeRules)
+
+        val fourSided = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.TREE)
+            .withCell(3, 0, 4, CellType.WATER)
+            .withCell(5, 0, 4, CellType.WATER)
+            .withCell(4, 0, 3, CellType.WATER)
+            .withCell(4, 0, 5, CellType.WATER)
+        val quadRes = IsleGrammarEngine.build(fourSided)
+        assertEquals("Four-sided water island tree must evolve into a willow", 1, quadRes.metrics.willowTreeCount)
+        assertTrue(PoeticCards.evaluateAll(quadRes.metrics).first { it.card.id == "willow_waterfront" }.progressFraction >= 0.4f)
+
+        val completedWillowCard = fourSided
+            .withCell(6, 0, 4, CellType.TREE) // flanked by water at (5,0,4) -> 2nd willow
+            .withCell(0, 0, 0, CellType.TREE) // 3rd tree
+        val completedRes = IsleGrammarEngine.build(completedWillowCard)
+        assertTrue(PoeticCards.evaluateAll(completedRes.metrics).first { it.card.id == "willow_waterfront" }.completed)
+    }
+
+    @Test
+    fun `30 snapshot history preserves preset id island name and atmosphere across cross-preset undo redo`() {
+        val jn = IslePresets.MISTY_JIANGNAN
+        val cp = IslePresets.CLOUD_PAVILIONS
+        val s0 = IsleSnapshot(jn.grid, jn.id, jn.titleZh, jn.recommendedStyle, jn.recommendedTime)
+        val s1 = s0.copy(grid = jn.grid.withCell(1, 0, 1, CellType.TREE))
+        val s2 = IsleSnapshot(cp.grid, cp.id, cp.titleZh, cp.recommendedStyle, cp.recommendedTime)
+
+        val hist = IsleSnapshotHistory(s0)
+        assertTrue(hist.commit(s1))
+        assertTrue(hist.commit(s2))
+        assertEquals(cp.id, hist.current.activePresetId)
+
+        val undone = checkNotNull(hist.undo())
+        assertEquals(jn.id, undone.activePresetId)
+        assertEquals(jn.titleZh, undone.islandName)
+        assertEquals(jn.recommendedStyle, undone.style)
+        assertEquals(s1.grid, undone.grid)
+
+        val redone = checkNotNull(hist.redo())
+        assertEquals(cp.id, redone.activePresetId)
+        assertEquals(cp.recommendedStyle, redone.style)
+    }
+
+    @Test
+    fun `31 blueprint storage restores last saved non-default preset across simulated cold restart`() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("islecraft-storage-test").toFile()
+        try {
+            val beacon = IslePresets.SEA_BEACON_ISLE
+            val bp = IsleBlueprint(
+                name = beacon.titleZh,
+                style = beacon.recommendedStyle,
+                timeOfDay = beacon.recommendedTime,
+                grid = beacon.grid,
+            )
+            val saved = IsleBlueprintStorage.saveBlueprint(tempRoot, beacon.id, bp)
+            assertTrue(saved.file.isFile)
+            assertEquals("sea_beacon_isle", saved.slug)
+
+            // Simulate fresh cold start where fallbackSlug defaults to misty_jiangnan and RAM path is null
+            val loaded = IsleBlueprintStorage.loadLatestBlueprint(tempRoot, fallbackSlug = IslePresets.MISTY_JIANGNAN.id)
+            assertTrue("Cold-start load failed: ${loaded.exceptionOrNull()}", loaded.isSuccess)
+            val res = loaded.getOrThrow()
+            assertEquals("sea_beacon_isle", res.slug)
+            assertEquals(beacon.titleZh, res.blueprint.name)
+            assertEquals(beacon.recommendedStyle, res.blueprint.style)
+            assertEquals(beacon.grid, res.blueprint.grid)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `32 isolated soak subdir export never overwrites user blueprint exports`() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("islecraft-soak-iso-test").toFile()
+        try {
+            val userGrid = IsleGrid.empty().withCell(2, 0, 2, CellType.HOUSE)
+            val soakGrid = IsleGrid.empty().withCell(7, 0, 7, CellType.PAVILION)
+
+            IsleBlueprintStorage.saveBlueprint(
+                baseDir = tempRoot,
+                slug = "misty_jiangnan",
+                blueprint = IsleBlueprint(name = "用户作品", style = IsleStyle.JIANGNAN, timeOfDay = TimeOfDay.DAY, grid = userGrid),
+                subDir = null,
+            )
+            IsleBlueprintStorage.saveBlueprint(
+                baseDir = tempRoot,
+                slug = "misty_jiangnan",
+                blueprint = IsleBlueprint(name = "压测临时", style = IsleStyle.MOUNTAIN_TOWN, timeOfDay = TimeOfDay.NIGHT, grid = soakGrid),
+                subDir = "soak",
+            )
+
+            val userRestored = IsleBlueprintStorage.loadLatestBlueprint(tempRoot, "misty_jiangnan", subDir = null).getOrThrow()
+            val soakRestored = IsleBlueprintStorage.loadLatestBlueprint(tempRoot, "misty_jiangnan", subDir = "soak").getOrThrow()
+            assertEquals("用户作品", userRestored.blueprint.name)
+            assertEquals(userGrid, userRestored.blueprint.grid)
+            assertEquals("压测临时", soakRestored.blueprint.name)
+            assertEquals(soakGrid, soakRestored.blueprint.grid)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `28 performance benchmark steady-state full 7-bucket rebuild stays well under 12 ms`() {
         val grid = IslePresets.MISTY_JIANGNAN.grid
         // Warmup JIT

@@ -196,17 +196,21 @@ private class DioramaSceneHolder {
 
     fun syncMeshIfNeeded(state: IsleCraftUiState) {
         if (lastMeshRevision == state.meshRevision) return
+        var allUploaded = true
         for (bucket in MaterialBucket.entries) {
             val data = state.buildResult.bucket(bucket)
             val meshRes = bucketMeshes[bucket] ?: continue
             val entity = bucketEntities[bucket] ?: continue
             val uploaded = meshRes.replaceWithMeshModel(toSdkMeshModel(data), bounds)
             if (!uploaded) {
+                allUploaded = false
                 Log.e(TAG, "replaceWithMeshModel returned false for bucket=${bucket.id}")
             }
             entity.components.get<ModelComponent>()?.isVisible = !data.isEmpty
         }
-        lastMeshRevision = state.meshRevision
+        if (allUploaded) {
+            lastMeshRevision = state.meshRevision
+        }
     }
 
     fun syncThemeIfNeeded(state: IsleCraftUiState) {

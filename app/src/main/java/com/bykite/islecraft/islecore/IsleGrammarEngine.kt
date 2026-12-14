@@ -1406,20 +1406,37 @@ object IsleGrammarEngine {
             cy
         }
 
-        // Check water direction for weeping willow leaning
+        // Check adjacent water for weeping willow rule (keep presence separate from lean vector
+        // so trees flanked by water on opposite or all 4 sides still evolve into weeping willows).
+        var hasAdjacentWater = false
         var waterDx = 0f
         var waterDz = 0f
-        if (grid.get(x - 1, y, z) == CellType.WATER || (y > 0 && grid.get(x - 1, y - 1, z) == CellType.WATER)) waterDx -= 1f
-        if (grid.get(x + 1, y, z) == CellType.WATER || (y > 0 && grid.get(x + 1, y - 1, z) == CellType.WATER)) waterDx += 1f
-        if (grid.get(x, y, z - 1) == CellType.WATER || (y > 0 && grid.get(x, y - 1, z - 1) == CellType.WATER)) waterDz -= 1f
-        if (grid.get(x, y, z + 1) == CellType.WATER || (y > 0 && grid.get(x, y - 1, z + 1) == CellType.WATER)) waterDz += 1f
-        val isWillow = waterDx != 0f || waterDz != 0f
+        if (grid.get(x - 1, y, z) == CellType.WATER || (y > 0 && grid.get(x - 1, y - 1, z) == CellType.WATER)) {
+            hasAdjacentWater = true
+            waterDx -= 1f
+        }
+        if (grid.get(x + 1, y, z) == CellType.WATER || (y > 0 && grid.get(x + 1, y - 1, z) == CellType.WATER)) {
+            hasAdjacentWater = true
+            waterDx += 1f
+        }
+        if (grid.get(x, y, z - 1) == CellType.WATER || (y > 0 && grid.get(x, y - 1, z - 1) == CellType.WATER)) {
+            hasAdjacentWater = true
+            waterDz -= 1f
+        }
+        if (grid.get(x, y, z + 1) == CellType.WATER || (y > 0 && grid.get(x, y - 1, z + 1) == CellType.WATER)) {
+            hasAdjacentWater = true
+            waterDz += 1f
+        }
+        val isWillow = hasAdjacentWater
+        val waterLen = hypot(waterDx.toDouble(), waterDz.toDouble()).toFloat()
+        val dirX = if (waterLen > 1e-4f) waterDx / waterLen else 0f
+        val dirZ = if (waterLen > 1e-4f) waterDz / waterLen else 0f
         val isGrove = isAdjacentTo(grid, x, y, z, CellType.TREE)
         val isCliffPine = !isWillow && y >= 2
 
         val trunkH = (if (isGrove) 0.72f else 0.58f) * s + h1 * 0.14f * s
-        val leanX = if (isWillow) waterDx * 0.22f * s else (h1 - 0.5f) * 0.12f * s
-        val leanZ = if (isWillow) waterDz * 0.22f * s else (h2 - 0.5f) * 0.12f * s
+        val leanX = if (isWillow && waterLen > 1e-4f) dirX * 0.22f * s else (h1 - 0.5f) * 0.12f * s
+        val leanZ = if (isWillow && waterLen > 1e-4f) dirZ * 0.22f * s else (h2 - 0.5f) * 0.12f * s
 
         // Tapered leaning trunk
         wood.addPrism(
@@ -1439,12 +1456,24 @@ object IsleGrammarEngine {
             isWillow -> {
                 // Weeping willow: lush rounded top crown + drooping emerald fronds leaning over the water
                 foliage.addFoliageCluster(topX, topY + 0.12f * s, topZ, 0.36f * s, 0.24f * s, 0.36f * s, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h1)
-                foliage.addFoliageCluster(topX + waterDx * 0.14f * s, topY - 0.04f * s, topZ + waterDz * 0.14f * s, 0.28f * s, 0.22f * s, 0.28f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2)
-                // 3 hanging willow curtain fronds
-                for (i in -1..1) {
-                    val fx = topX + waterDx * 0.24f * s + (if (waterDx == 0f) i * 0.14f * s else 0f)
-                    val fz = topZ + waterDz * 0.24f * s + (if (waterDz == 0f) i * 0.14f * s else 0f)
-                    foliage.addPrism(fx, topY - 0.44f * s, fz, 0.015f * s, topY + 0.04f * s, 0.085f * s, sides = 5, u = 0.72f)
+                if (waterLen > 1e-4f) {
+                    foliage.addFoliageCluster(topX + dirX * 0.14f * s, topY - 0.04f * s, topZ + dirZ * 0.14f * s, 0.28f * s, 0.22f * s, 0.28f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2)
+                    // 3 hanging willow curtain fronds perpendicular to water lean
+                    val perpX = -dirZ
+                    val perpZ = dirX
+                    for (i in -1..1) {
+                        val fx = topX + dirX * 0.24f * s + perpX * i * 0.14f * s
+                        val fz = topZ + dirZ * 0.24f * s + perpZ * i * 0.14f * s
+                        foliage.addPrism(fx, topY - 0.44f * s, fz, 0.015f * s, topY + 0.04f * s, 0.085f * s, sides = 5, u = 0.72f)
+                    }
+                } else {
+                    // Symmetrical water-flanked willow: full weeping curtain cascading around all 4 sides
+                    foliage.addFoliageCluster(topX, topY - 0.04f * s, topZ, 0.32f * s, 0.20f * s, 0.32f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2)
+                    for ((dx, dz) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f)) {
+                        val fx = topX + dx * 0.22f * s
+                        val fz = topZ + dz * 0.22f * s
+                        foliage.addPrism(fx, topY - 0.44f * s, fz, 0.015f * s, topY + 0.04f * s, 0.082f * s, sides = 5, u = 0.72f)
+                    }
                 }
             }
 

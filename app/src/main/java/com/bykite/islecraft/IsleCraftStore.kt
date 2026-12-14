@@ -54,7 +54,14 @@ object IsleCraftStore {
     private const val TAG = "IsleCraft"
 
     private val initialPreset = IslePresets.MISTY_JIANGNAN
-    private val history = IsleHistory(initialPreset.grid)
+    private val initialSnapshot = IsleSnapshot(
+        grid = initialPreset.grid,
+        activePresetId = initialPreset.id,
+        islandName = initialPreset.titleZh,
+        style = initialPreset.recommendedStyle,
+        timeOfDay = initialPreset.recommendedTime,
+    )
+    private val history = IsleSnapshotHistory(initialSnapshot)
     private val initialBuild = IsleGrammarEngine.build(initialPreset.grid)
 
     private val _uiState = MutableStateFlow(
@@ -101,6 +108,38 @@ object IsleCraftStore {
         )
     }
 
+    private fun applySnapshot(
+        snapshot: IsleSnapshot,
+        eventName: String,
+        recordHistory: Boolean = true,
+        noteBuilder: (prev: IsleMetrics, next: IsleMetrics) -> String,
+    ) {
+        val prevState = _uiState.value
+        if (recordHistory && !history.commit(snapshot)) return
+
+        val rebuilt = IsleGrammarEngine.build(snapshot.grid)
+        val cards = PoeticCards.evaluateAll(rebuilt.metrics)
+        val note = noteBuilder(prevState.buildResult.metrics, rebuilt.metrics)
+        val themeChanged = prevState.style != snapshot.style || prevState.timeOfDay != snapshot.timeOfDay
+
+        _uiState.value = prevState.copy(
+            islandName = snapshot.islandName,
+            activePresetId = snapshot.activePresetId,
+            grid = snapshot.grid,
+            buildResult = rebuilt,
+            meshRevision = prevState.meshRevision + 1L,
+            themeRevision = if (themeChanged) prevState.themeRevision + 1L else prevState.themeRevision,
+            style = snapshot.style,
+            timeOfDay = snapshot.timeOfDay,
+            cardStatuses = cards,
+            canUndo = history.canUndo,
+            canRedo = history.canRedo,
+            undoDepth = history.undoDepth,
+            lastActionNote = note,
+        )
+        logSnapshot(eventName, rebuilt.metrics, snapshot.style, snapshot.timeOfDay)
+    }
+
     private fun applyGridChange(
         nextGrid: IsleGrid,
         eventName: String,
@@ -108,23 +147,14 @@ object IsleCraftStore {
         noteBuilder: (prev: IsleMetrics, next: IsleMetrics) -> String,
     ) {
         val prevState = _uiState.value
-        if (recordHistory && !history.commit(nextGrid)) return
-
-        val rebuilt = IsleGrammarEngine.build(nextGrid)
-        val cards = PoeticCards.evaluateAll(rebuilt.metrics)
-        val note = noteBuilder(prevState.buildResult.metrics, rebuilt.metrics)
-
-        _uiState.value = prevState.copy(
+        val snapshot = IsleSnapshot(
             grid = nextGrid,
-            buildResult = rebuilt,
-            meshRevision = prevState.meshRevision + 1L,
-            cardStatuses = cards,
-            canUndo = history.canUndo,
-            canRedo = history.canRedo,
-            undoDepth = history.undoDepth,
-            lastActionNote = note,
+            activePresetId = prevState.activePresetId,
+            islandName = prevState.islandName,
+            style = prevState.style,
+            timeOfDay = prevState.timeOfDay,
         )
-        logSnapshot(eventName, rebuilt.metrics, prevState.style, prevState.timeOfDay)
+        applySnapshot(snapshot, eventName, recordHistory, noteBuilder)
     }
 
     fun tapCell(x: Int, z: Int) {
@@ -210,25 +240,35 @@ object IsleCraftStore {
     }
 
     fun loadPreset(preset: IslePreset) {
-        val prev = _uiState.value
-        history.commit(preset.grid)
-        val rebuilt = IsleGrammarEngine.build(preset.grid)
-        _uiState.value = prev.copy(
-            islandName = preset.titleZh,
-            activePresetId = preset.id,
+        val snapshot = IsleSnapshot(
             grid = preset.grid,
-            buildResult = rebuilt,
-            meshRevision = prev.meshRevision + 1L,
-            themeRevision = prev.themeRevision + 1L,
+            activePresetId = preset.id,
+            islandName = preset.titleZh,
             style = preset.recommendedStyle,
             timeOfDay = preset.recommendedTime,
-            cardStatuses = PoeticCards.evaluateAll(rebuilt.metrics),
-            canUndo = history.canUndo,
-            canRedo = history.canRedo,
-            undoDepth = history.undoDepth,
-            lastActionNote = "已载入预设「${preset.titleZh}」· ${rebuilt.metrics.archBridgeCount} 拱桥 / ${rebuilt.metrics.evolvedPavilionCount} 亭阁",
         )
-        logSnapshot("preset:${preset.id}", rebuilt.metrics, preset.recommendedStyle, preset.recommendedTime)
+        val changed = history.commit(snapshot)
+        if (!changed) {
+            val prev = _uiState.value
+            val rebuilt = IsleGrammarEngine.build(preset.grid)
+            _uiState.value = prev.copy(
+                islandName = preset.titleZh,
+                activePresetId = preset.id,
+                grid = preset.grid,
+                buildResult = rebuilt,
+                meshRevision = prev.meshRevision + 1L,
+                themeRevision = prev.themeRevision + 1L,
+                style = preset.recommendedStyle,
+                timeOfDay = preset.recommendedTime,
+                cardStatuses = PoeticCards.evaluateAll(rebuilt.metrics),
+                lastActionNote = "已载入预设「${preset.titleZh}」· ${rebuilt.metrics.archBridgeCount} 拱桥 / ${rebuilt.metrics.evolvedPavilionCount} 亭阁",
+            )
+            logSnapshot("preset:${preset.id}", rebuilt.metrics, preset.recommendedStyle, preset.recommendedTime)
+            return
+        }
+        applySnapshot(snapshot, "preset:${preset.id}", recordHistory = false) { _, m ->
+            "已载入预设「${preset.titleZh}」· ${m.archBridgeCount} 拱桥 / ${m.evolvedPavilionCount} 亭阁"
+        }
     }
 
     fun clearIsland() {
@@ -239,12 +279,16 @@ object IsleCraftStore {
 
     fun undo() {
         val restored = history.undo() ?: return
-        applyGridChange(restored, "undo", recordHistory = false) { _, m -> "已撤销一步 · 当前 ${m.totalOccupied} 格" }
+        applySnapshot(restored, "undo", recordHistory = false) { _, m ->
+            "已撤销一步（${restored.islandName} · ${m.totalOccupied} 格）"
+        }
     }
 
     fun redo() {
         val restored = history.redo() ?: return
-        applyGridChange(restored, "redo", recordHistory = false) { _, m -> "已重做一步 · 当前 ${m.totalOccupied} 格" }
+        applySnapshot(restored, "redo", recordHistory = false) { _, m ->
+            "已重做一步（${restored.islandName} · ${m.totalOccupied} 格）"
+        }
     }
 
     fun toggleAutoRotate() {
@@ -267,28 +311,39 @@ object IsleCraftStore {
         Log.i(TAG, "event=camera preset=${preset.id}")
     }
 
-    fun exportArtifact(context: Context, format: ExportFormat) {
+    fun exportArtifact(context: Context, format: ExportFormat, subDir: String? = null) {
         val state = _uiState.value
-        val exportDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply {
-            if (!exists()) mkdirs()
-        }
-        val slug = state.activePresetId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_isle" }
-        val file = File(exportDir, "${slug}.${format.ext}")
+        val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+        val slug = IsleBlueprintStorage.sanitizeSlug(state.activePresetId)
         try {
-            val content = when (format) {
-                ExportFormat.OBJ -> IsleExporter.exportObj(state.buildResult, state.islandName)
-                ExportFormat.STL -> IsleExporter.exportStl(state.buildResult, slug)
-                ExportFormat.JSON -> IsleExporter.exportJson(
-                    IsleBlueprint(
+            val file: File
+            val byteCount: Int
+            if (format == ExportFormat.JSON) {
+                val saved = IsleBlueprintStorage.saveBlueprint(
+                    baseDir = baseDir,
+                    slug = slug,
+                    blueprint = IsleBlueprint(
                         name = state.islandName,
                         style = state.style,
                         timeOfDay = state.timeOfDay,
                         grid = state.grid,
                     ),
+                    subDir = subDir,
                 )
+                file = saved.file
+                byteCount = saved.byteCount
+            } else {
+                val exportDir = IsleBlueprintStorage.resolveExportDir(baseDir, subDir)
+                file = File(exportDir, "${slug}.${format.ext}")
+                val content = when (format) {
+                    ExportFormat.OBJ -> IsleExporter.exportObj(state.buildResult, state.islandName)
+                    ExportFormat.STL -> IsleExporter.exportStl(state.buildResult, slug)
+                    ExportFormat.JSON -> error("Handled above")
+                }
+                file.writeText(content, Charsets.UTF_8)
+                byteCount = content.toByteArray(Charsets.UTF_8).size
             }
-            file.writeText(content, Charsets.UTF_8)
-            val kb = content.toByteArray(Charsets.UTF_8).size / 1024.0
+            val kb = byteCount / 1024.0
             val summary = String.format(
                 Locale.US,
                 "已导出 %s（%.1f KB · %d 面）\n%s",
@@ -300,53 +355,39 @@ object IsleCraftStore {
             _uiState.value = state.copy(
                 lastActionNote = "导出成功：${file.name}",
                 lastExportSummary = summary,
-                lastJsonPath = if (format == ExportFormat.JSON) file.absolutePath else state.lastJsonPath,
+                lastJsonPath = if (format == ExportFormat.JSON && subDir == null) file.absolutePath else state.lastJsonPath,
             )
-            Log.i(TAG, "event=export format=${format.ext} bytes=${content.length} path=${file.absolutePath}")
+            Log.i(TAG, "event=export format=${format.ext} subdir=${subDir ?: "user"} bytes=$byteCount path=${file.absolutePath}")
         } catch (e: Exception) {
             Log.e(TAG, "Export failed: ${format.ext}", e)
             _uiState.value = state.copy(lastActionNote = "导出失败：${e.message}")
         }
     }
 
-    fun importLatestJson(context: Context) {
+    fun importLatestJson(context: Context, subDir: String? = null) {
         val state = _uiState.value
-        val safeSlug = state.activePresetId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_isle" }
-        val path = state.lastJsonPath ?: File(
-            File(context.getExternalFilesDir(null) ?: context.filesDir, "exports"),
-            "${safeSlug}.isle.json",
-        ).absolutePath
-        val file = File(path)
-        if (!file.exists()) {
-            _uiState.value = state.copy(lastActionNote = "尚未找到可回读的 .isle.json，请先导出蓝图")
-            return
-        }
-        val rawText = try {
-            file.readText(Charsets.UTF_8)
-        } catch (e: Exception) {
-            Log.e(TAG, "JSON read failed: ${file.absolutePath}", e)
-            _uiState.value = state.copy(lastActionNote = "蓝图读取失败：${e.message}")
-            return
-        }
-        val parsed = IsleExporter.importJson(rawText)
-        parsed.onSuccess { bp ->
-            history.commit(bp.grid)
-            val rebuilt = IsleGrammarEngine.build(bp.grid)
-            _uiState.value = state.copy(
-                islandName = bp.name,
+        val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+        val loaded = IsleBlueprintStorage.loadLatestBlueprint(
+            baseDir = baseDir,
+            fallbackSlug = state.activePresetId,
+            subDir = subDir,
+        )
+        loaded.onSuccess { res ->
+            val bp = res.blueprint
+            val snapshot = IsleSnapshot(
                 grid = bp.grid,
-                buildResult = rebuilt,
-                meshRevision = state.meshRevision + 1L,
-                themeRevision = state.themeRevision + 1L,
+                activePresetId = res.slug,
+                islandName = bp.name,
                 style = bp.style,
                 timeOfDay = bp.timeOfDay,
-                cardStatuses = PoeticCards.evaluateAll(rebuilt.metrics),
-                canUndo = history.canUndo,
-                canRedo = history.canRedo,
-                undoDepth = history.undoDepth,
-                lastActionNote = "已从 ${file.name} 复原蓝图（${rebuilt.metrics.totalOccupied} 格）",
             )
-            logSnapshot("import_json", rebuilt.metrics, bp.style, bp.timeOfDay)
+            history.commit(snapshot)
+            applySnapshot(snapshot, "import_json", recordHistory = false) { _, m ->
+                "已从 ${res.file.name} 复原蓝图（${m.totalOccupied} 格）"
+            }
+            if (subDir == null) {
+                _uiState.value = _uiState.value.copy(lastJsonPath = res.file.absolutePath)
+            }
         }.onFailure { err ->
             Log.e(TAG, "JSON import failed", err)
             _uiState.value = state.copy(lastActionNote = "蓝图解析失败：${err.message}")

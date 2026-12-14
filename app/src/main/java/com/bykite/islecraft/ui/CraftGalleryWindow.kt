@@ -343,8 +343,8 @@ private fun ExportTabContent(state: IsleCraftUiState) {
     ) { IsleCraftStore.exportArtifact(context, ExportFormat.OBJ) }
 
     ExportActionCard(
-        title = "导出 ASCII .STL 打印件",
-        desc = "自动缩放至约 150 mm 桌面手办尺寸，兼容主流切片软件",
+        title = "导出 ASCII .STL 模型",
+        desc = "按满宽 10 格约 150 mm 比例导出渲染网格，可用于 3D 预览与切片前处理",
         accent = GardenPalette.amber,
     ) { IsleCraftStore.exportArtifact(context, ExportFormat.STL) }
 

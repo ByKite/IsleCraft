@@ -2,6 +2,7 @@ package com.bykite.islecraft.islecore
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonSyntaxException
+import java.io.File
 import java.util.Locale
 
 /**
@@ -223,5 +224,94 @@ object IsleExporter {
         }
         sb.append("endsolid ").append(cleanName).append('\n')
         return sb.toString()
+    }
+}
+
+data class SavedBlueprint(
+    val file: File,
+    val slug: String,
+    val byteCount: Int,
+)
+
+data class LoadedBlueprint(
+    val file: File,
+    val slug: String,
+    val blueprint: IsleBlueprint,
+)
+
+/**
+ * Pure Kotlin file storage helper for .isle.json blueprints and persistent last-saved marker.
+ * Supports optional isolated subdirectories (e.g. automated soak runs) so user exports are never overwritten.
+ */
+object IsleBlueprintStorage {
+    private const val LAST_MARKER_FILE = ".last_blueprint"
+
+    fun sanitizeSlug(raw: String, fallback: String = "custom_isle"): String =
+        raw.replace(Regex("[^A-Za-z0-9_-]"), "_").trim('_').ifBlank { fallback }
+
+    fun resolveExportDir(baseDir: File, subDir: String? = null): File {
+        val root = File(baseDir, "exports")
+        val target = if (subDir.isNullOrBlank()) {
+            root
+        } else {
+            File(root, sanitizeSlug(subDir, "session"))
+        }
+        if (!target.exists()) target.mkdirs()
+        return target
+    }
+
+    fun saveBlueprint(
+        baseDir: File,
+        slug: String,
+        blueprint: IsleBlueprint,
+        subDir: String? = null,
+    ): SavedBlueprint {
+        val dir = resolveExportDir(baseDir, subDir)
+        val cleanSlug = sanitizeSlug(slug)
+        val fileName = "$cleanSlug.isle.json"
+        val file = File(dir, fileName)
+        val json = IsleExporter.exportJson(blueprint)
+        file.writeText(json, Charsets.UTF_8)
+        File(dir, LAST_MARKER_FILE).writeText(fileName, Charsets.UTF_8)
+        return SavedBlueprint(file = file, slug = cleanSlug, byteCount = json.toByteArray(Charsets.UTF_8).size)
+    }
+
+    fun loadLatestBlueprint(
+        baseDir: File,
+        fallbackSlug: String,
+        subDir: String? = null,
+    ): Result<LoadedBlueprint> {
+        val dir = resolveExportDir(baseDir, subDir)
+        val marker = File(dir, LAST_MARKER_FILE)
+        val markerName = try {
+            if (marker.exists()) marker.readText(Charsets.UTF_8).trim() else ""
+        } catch (_: Exception) {
+            ""
+        }
+        val candidateFile = when {
+            markerName.isNotEmpty() &&
+                markerName == File(markerName).name &&
+                markerName.endsWith(".isle.json") &&
+                File(dir, markerName).isFile -> File(dir, markerName)
+            else -> {
+                val fallbackFile = File(dir, "${sanitizeSlug(fallbackSlug)}.isle.json")
+                if (fallbackFile.isFile) {
+                    fallbackFile
+                } else {
+                    dir.listFiles { f -> f.isFile && f.name.endsWith(".isle.json") }
+                        ?.maxByOrNull { it.lastModified() }
+                }
+            }
+        } ?: return Result.failure(IllegalStateException("尚未找到可回读的 .isle.json，请先导出蓝图"))
+
+        val rawText = try {
+            candidateFile.readText(Charsets.UTF_8)
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val slug = sanitizeSlug(candidateFile.name.removeSuffix(".isle.json"))
+        return IsleExporter.importJson(rawText).map { bp ->
+            LoadedBlueprint(file = candidateFile, slug = slug, blueprint = bp)
+        }
     }
 }

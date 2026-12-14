@@ -3,15 +3,28 @@ param(
     [string]$Device = 'emulator-5554',
     [int]$DurationSeconds = 1860,
     [int]$SampleIntervalSeconds = 60,
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    [switch]$AllowShort
 )
 
 $ErrorActionPreference = 'Continue'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $Package = 'com.bykite.islecraft'
-$Activity = 'com.bykite.islecraft/.LaunchActivity'
 $ApkPath = Join-Path $ProjectRoot 'app\build\outputs\apk\debug\app-debug.apk'
 $OutDir = Join-Path $ProjectRoot 'soak_evidence'
+
+if (-not $AllowShort -and $DurationSeconds -lt 1800) {
+    throw "Official soak requires DurationSeconds >= 1800 (got $DurationSeconds). Pass -AllowShort only for quick smoke verification."
+}
+
+# Verify shared emulator lock ownership if a workspace emu-lock.ps1 exists in parent directory
+$LockScript = Join-Path (Split-Path -Parent $ProjectRoot) 'emu-lock.ps1'
+if (Test-Path $LockScript) {
+    $lockStatus = (& powershell -ExecutionPolicy Bypass -File $LockScript status 2>&1 | Out-String).Trim()
+    if ($lockStatus -notmatch 'owner=islecraft') {
+        throw "Shared emulator lock not owned by 'islecraft' (status: $lockStatus). Acquire lock first via emu-lock.ps1 acquire -Owner islecraft."
+    }
+}
 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
@@ -63,11 +76,14 @@ function Invoke-NodeClickByContains([string]$Needle) {
     return $false
 }
 
-function Invoke-DebugCmd([string]$Cmd, [string]$Val = '', [hashtable]$ExtraInts = @{}) {
+function Invoke-DebugCmd([string]$Cmd, [string]$Val = '', [hashtable]$ExtraInts = @{}, [hashtable]$ExtraStrings = @{}) {
     $a = @('-s', $Device, 'shell', 'am', 'broadcast', '-a', "$Package.DEBUG_CMD", '-p', $Package, '--es', 'cmd', $Cmd)
     if ($Val) { $a += @('--es', 'val', $Val) }
     foreach ($k in $ExtraInts.Keys) {
         $a += @('--ei', $k, "$($ExtraInts[$k])")
+    }
+    foreach ($k in $ExtraStrings.Keys) {
+        $a += @('--es', $k, "$($ExtraStrings[$k])")
     }
     & adb @a 2>&1 | Out-Null
 }
@@ -80,7 +96,7 @@ function Take-Shot([string]$FileName) {
     if (Test-Path $dest) {
         $sz = (Get-Item $dest).Length
         Write-Step "Captured $FileName ($sz bytes)"
-        return $true
+        return ($sz -ge 102400)
     }
     Write-Warning "Screenshot capture failed: $FileName"
     return $false
@@ -106,11 +122,7 @@ if (-not $SkipInstall) {
     Write-Step "APK installed cleanly."
 }
 
-# Clean sibling apps from Shared Space while holding device lock
-& adb -s $Device shell am force-stop com.bykite.shadowsculpt 2>&1 | Out-Null
-& adb -s $Device shell am force-stop com.bykite.mortisespace 2>&1 | Out-Null
-
-# 2. Cold-Start -> Interact -> Force-Stop -> Relaunch Smoke Test
+# 2. Cold-Start -> Interact -> Force-Stop -> Relaunch Smoke Test (strictly self-package only)
 Write-Step "=== Phase 1: Cold-start -> Interact -> Exit -> Relaunch Smoke Test ==="
 & adb -s $Device logcat -c 2>&1 | Out-Null
 & adb -s $Device shell am force-stop $Package 2>&1 | Out-Null
@@ -128,6 +140,7 @@ $SmokeClick2 = Invoke-UiClick '山城'
 Start-Sleep -Seconds 2
 $SmokeClick3 = Invoke-UiClick '白昼'
 Start-Sleep -Seconds 2
+$SmokePassed = ($SmokeClick1 -and $SmokeClick2 -and $SmokeClick3)
 
 & adb -s $Device shell am force-stop $Package 2>&1 | Out-Null
 Start-Sleep -Seconds 3
@@ -137,15 +150,15 @@ Write-Step "Post force-stop PID = '$StoppedPid' (expected empty)"
 & pico-cli app launch $Package -d $Device 2>&1 | Out-Null
 Start-Sleep -Seconds 7
 $InitialPid = Get-AppPid
-if (-not $InitialPid -or $InitialPid -eq $SmokePid1) {
-    throw "Relaunch check failed: PID1=$SmokePid1 PID2=$InitialPid"
+if (-not $InitialPid -or $InitialPid -eq $SmokePid1 -or $StoppedPid -ne '') {
+    throw "Relaunch check failed: PID1=$SmokePid1 stopped='$StoppedPid' PID2=$InitialPid"
 }
-Write-Step "Relaunch PID2 = $InitialPid (fresh clean process). Smoke test PASS."
+Write-Step "Relaunch PID2 = $InitialPid (fresh clean process). Smoke clicks=$SmokeClick1/$SmokeClick2/$SmokeClick3."
 
-# 3. Start background logcat capture for full soak duration
+# 3. Start background logcat capture (single :I filter per app tag captures I/W/E/F without overriding)
 if (Test-Path $LogPath) { Remove-Item $LogPath -Force }
 $LogProc = Start-Process -FilePath 'adb' `
-    -ArgumentList @('-s', $Device, 'logcat', '-v', 'threadtime', 'IsleCraft:I', 'IsleCraft3D:I', 'IsleCraft:E', 'IsleCraft3D:E', 'AndroidRuntime:E', 'ActivityManager:E', '*:S') `
+    -ArgumentList @('-s', $Device, 'logcat', '-v', 'threadtime', 'IsleCraft:I', 'IsleCraft3D:I', 'AndroidRuntime:E', 'ActivityManager:E', '*:S') `
     -RedirectStandardOutput $LogPath `
     -NoNewWindow -PassThru
 
@@ -157,12 +170,15 @@ $UiClicksOk = 0
 $UiClicksFail = 0
 $DebugOps = 0
 $PidRestarts = 0
+$Shot00Ok = $false
+$Shot15Ok = $false
+$Shot30Ok = $false
 $Shot15Taken = $false
 $NextSampleAt = 0
 
-Take-Shot 'shot_00m.png' | Out-Null
+$Shot00Ok = Take-Shot 'shot_00m.png'
 
-# Curated real-UI interaction cycle covering atmosphere, styles, cameras, tabs, undo/redo, presets, grid edits & exports
+# Real spatial UI interaction cycle + isolated soak export/import verification
 $UiSequence = @(
     @{ Type = 'ui'; Label = '月夜' },
     @{ Type = 'ui'; Label = '平视水巷' },
@@ -183,7 +199,7 @@ $UiSequence = @(
     @{ Type = 'node_or_debug'; Needle = '双桥水巷'; Cmd = 'preset'; Val = 'twin_bridge_alley' },
     @{ Type = 'node_or_debug'; Needle = '碧海孤灯'; Cmd = 'preset'; Val = 'sea_beacon_isle' },
     @{ Type = 'node_or_debug'; Needle = '烟雨江南'; Cmd = 'preset'; Val = 'misty_jiangnan' },
-    @{ Type = 'tap_grid'; X = 4; Y = 1; Z = 4; Brush = 'stone' },
+    @{ Type = 'tap_grid'; X = 4; Y = 1; Z = 4 },
     @{ Type = 'ui'; Label = '撤销' },
     @{ Type = 'ui'; Label = '重做' },
     @{ Type = 'ui'; Label = '撤销' },
@@ -215,7 +231,7 @@ try {
             Invoke-UiClick '全景' | Out-Null
             Invoke-UiClick '月夜' | Out-Null
             Start-Sleep -Seconds 2
-            Take-Shot 'shot_15m.png' | Out-Null
+            $Shot15Ok = Take-Shot 'shot_15m.png'
             $Shot15Taken = $true
         }
 
@@ -242,12 +258,12 @@ try {
                 Start-Sleep -Milliseconds 1400
             }
             'export_cycle' {
-                Invoke-DebugCmd -Cmd 'export' -Val 'json'
-                Start-Sleep -Milliseconds 1000
-                Invoke-DebugCmd -Cmd 'export' -Val 'obj'
+                Invoke-DebugCmd -Cmd 'export' -Val 'json' -ExtraStrings @{ subdir = 'soak' }
+                Start-Sleep -Milliseconds 900
+                Invoke-DebugCmd -Cmd 'export' -Val 'obj' -ExtraStrings @{ subdir = 'soak' }
                 Start-Sleep -Milliseconds 1200
-                Invoke-DebugCmd -Cmd 'import_json' -Val ''
-                Start-Sleep -Milliseconds 1000
+                Invoke-DebugCmd -Cmd 'import_json' -Val '' -ExtraStrings @{ subdir = 'soak' }
+                Start-Sleep -Milliseconds 900
                 Invoke-DebugCmd -Cmd 'status' -Val ''
                 $DebugOps += 4
             }
@@ -258,7 +274,7 @@ try {
     Invoke-UiClick '全景' | Out-Null
     Invoke-UiClick '白昼' | Out-Null
     Start-Sleep -Seconds 2
-    Take-Shot 'shot_30m.png' | Out-Null
+    $Shot30Ok = Take-Shot 'shot_30m.png'
 
     $FinalElapsed = [int]((Get-Date) - $StartTime).TotalSeconds
     $FinalPid = Get-AppPid
@@ -273,23 +289,62 @@ try {
     }
 }
 
-# 4. Inspect full logcat for errors & readback telemetry
+# 4. Strict verification of logcat errors, key telemetry readbacks, click rate, and screenshots
 $LogLines = if (Test-Path $LogPath) { Get-Content -Path $LogPath } else { @() }
-$ErrorLines = $LogLines | Where-Object {
+$ErrorLines = @($LogLines | Where-Object {
     $_ -match '\sE\s+(IsleCraft|IsleCraft3D|AndroidRuntime)\b' -or
     $_ -match 'FATAL EXCEPTION' -or
     $_ -match "ANR in $Package"
-}
-$TelemetryLines = $LogLines | Where-Object { $_ -match '\sI\s+IsleCraft\b' }
+})
+$TelemetryLines = @($LogLines | Where-Object { $_ -match '\sI\s+IsleCraft\b' })
 
-$Rows = Import-Csv -Path $CsvPath
+$RequiredEvents = @(
+    @{ Name = 'time'; Pattern = 'event=time\b' },
+    @{ Name = 'style'; Pattern = 'event=style\b' },
+    @{ Name = 'camera'; Pattern = 'event=camera\b' },
+    @{ Name = 'preset'; Pattern = 'event=preset:' },
+    @{ Name = 'grid_tap'; Pattern = 'event=tap\(' },
+    @{ Name = 'undo'; Pattern = 'event=undo\b' },
+    @{ Name = 'redo'; Pattern = 'event=redo\b' },
+    @{ Name = 'export_json'; Pattern = 'event=export format=isle\.json subdir=soak' },
+    @{ Name = 'export_obj'; Pattern = 'event=export format=obj subdir=soak' },
+    @{ Name = 'import_json'; Pattern = 'event=import_json\b' }
+)
+$MissingEvents = @()
+$EventCounts = @()
+foreach ($ev in $RequiredEvents) {
+    $cnt = @($TelemetryLines | Where-Object { $_ -match $ev.Pattern }).Count
+    $EventCounts += "$($ev.Name)=$cnt"
+    if ($cnt -lt 1) { $MissingEvents += $ev.Name }
+}
+
+$TotalUiClicks = $UiClicksOk + $UiClicksFail
+$ClickRate = if ($TotalUiClicks -gt 0) { [math]::Round(($UiClicksOk * 100.0) / $TotalUiClicks, 2) } else { 0.0 }
+$MinClicksReq = if ($AllowShort) { 10 } else { 100 }
+$ShotsOk = ($Shot00Ok -and $Shot15Ok -and $Shot30Ok)
+
+$Rows = @(Import-Csv -Path $CsvPath)
 $FirstPss = if ($Rows.Count -gt 0) { [int]$Rows[0].total_pss_kb } else { 0 }
 $LastPss = if ($Rows.Count -gt 0) { [int]$Rows[$Rows.Count - 1].total_pss_kb } else { 0 }
-$MaxPss = ($Rows | Measure-Object -Property total_pss_kb -Maximum).Maximum
+$MaxPss = if ($Rows.Count -gt 0) { ($Rows | Measure-Object -Property total_pss_kb -Maximum).Maximum } else { 0 }
 $PssDelta = $LastPss - $FirstPss
 
-$Passed = ($FinalElapsed -ge $DurationSeconds) -and ($PidRestarts -eq 0) -and ($ErrorLines.Count -eq 0) -and ($UiClicksOk -gt 0) -and ($TelemetryLines.Count -gt 0)
-$Verdict = if ($Passed) { 'PASS' } else { 'FAIL' }
+$CorePassed = ($FinalElapsed -ge $DurationSeconds) `
+    -and $SmokePassed `
+    -and ($PidRestarts -eq 0) `
+    -and ($ErrorLines.Count -eq 0) `
+    -and ($UiClicksOk -ge $MinClicksReq) `
+    -and ($ClickRate -ge 95.0) `
+    -and ($MissingEvents.Count -eq 0) `
+    -and $ShotsOk
+
+$Verdict = if (-not $CorePassed) {
+    'FAIL'
+} elseif ($FinalElapsed -ge 1800) {
+    'PASS'
+} else {
+    'SHORT_SMOKE_PASS'
+}
 
 $Bt = [char]96
 $SummaryLines = @(
@@ -304,9 +359,10 @@ $SummaryLines = @(
     "- **Cold-Start -> Exit -> Relaunch Smoke**: PID1=$SmokePid1 -> stopped='$StoppedPid' -> PID2=$InitialPid (clicks: $SmokeClick1/$SmokeClick2/$SmokeClick3)",
     "- **Soak Process Stability**: Initial PID=$InitialPid, Final PID=$FinalPid, PID restarts=**$PidRestarts**",
     "- **Target Error Count**: **$($ErrorLines.Count)** (${Bt}E/IsleCraft${Bt}, ${Bt}E/IsleCraft3D${Bt}, ${Bt}AndroidRuntime${Bt}, ${Bt}FATAL EXCEPTION${Bt}, ${Bt}ANR${Bt})",
-    "- **Action Readback Telemetry Lines**: **$($TelemetryLines.Count)** (${Bt}I/IsleCraft${Bt})",
-    "- **Interactions**: Real Spatial UI clicks OK=**$UiClicksOk** (fail=$UiClicksFail), Debug/Grid/Export ops=**$DebugOps**",
+    "- **Action Readback Telemetry**: **$($TelemetryLines.Count)** lines (${Bt}I/IsleCraft${Bt}); missing=**$($MissingEvents.Count)** ($($EventCounts -join ', '))",
+    "- **Interactions**: Real Spatial UI clicks OK=**$UiClicksOk** / $TotalUiClicks (**${ClickRate}%**, fail=$UiClicksFail), Debug/Grid/Soak-Export ops=**$DebugOps**",
     "- **Memory (${Bt}dumpsys meminfo${Bt})**: Start PSS=$FirstPss KB, End PSS=$LastPss KB, Max PSS=$MaxPss KB, Delta=${PssDelta} KB",
+    "- **Screenshots (>=100 KB)**: 00m=$Shot00Ok, 15m=$Shot15Ok, 30m=$Shot30Ok",
     "- **Evidence Artifacts**:",
     "  - ${Bt}soak_logcat.txt${Bt} ($($LogLines.Count) lines)",
     "  - ${Bt}memory_samples.csv${Bt} ($($Rows.Count) samples)",
@@ -316,7 +372,7 @@ $Summary = ($SummaryLines -join "`n") + "`n"
 
 Set-Content -Path $SummaryPath -Value $Summary -Encoding utf8
 Write-Host ""
-Write-Host $Summary -ForegroundColor $(if ($Passed) { 'Green' } else { 'Red' })
+Write-Host $Summary -ForegroundColor $(if ($CorePassed) { 'Green' } else { 'Red' })
 
-if (-not $Passed) { exit 1 }
+if (-not $CorePassed) { exit 1 }
 exit 0

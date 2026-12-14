@@ -55,12 +55,18 @@ class IsleCraftApplication : Application() {
                         "redo" -> IsleCraftStore.redo()
                         "clear" -> IsleCraftStore.clearIsland()
                         "autorotate" -> IsleCraftStore.toggleAutoRotate()
-                        "export" -> when (value) {
-                            "obj" -> IsleCraftStore.exportArtifact(this@IsleCraftApplication, ExportFormat.OBJ)
-                            "stl" -> IsleCraftStore.exportArtifact(this@IsleCraftApplication, ExportFormat.STL)
-                            "json" -> IsleCraftStore.exportArtifact(this@IsleCraftApplication, ExportFormat.JSON)
+                        "export" -> {
+                            val subDir = intent.getStringExtra("subdir")?.takeIf { it.isNotBlank() }
+                            when (value) {
+                                "obj" -> IsleCraftStore.exportArtifact(this@IsleCraftApplication, ExportFormat.OBJ, subDir)
+                                "stl" -> IsleCraftStore.exportArtifact(this@IsleCraftApplication, ExportFormat.STL, subDir)
+                                "json" -> IsleCraftStore.exportArtifact(this@IsleCraftApplication, ExportFormat.JSON, subDir)
+                            }
                         }
-                        "import_json" -> IsleCraftStore.importLatestJson(this@IsleCraftApplication)
+                        "import_json" -> {
+                            val subDir = intent.getStringExtra("subdir")?.takeIf { it.isNotBlank() }
+                            IsleCraftStore.importLatestJson(this@IsleCraftApplication, subDir)
+                        }
                         "status" -> {
                             val s = IsleCraftStore.uiState.value
                             val m = s.buildResult.metrics
@@ -75,7 +81,13 @@ class IsleCraftApplication : Application() {
                 }
             }
         }
-        registerReceiver(receiver, IntentFilter("com.bykite.islecraft.DEBUG_CMD"), RECEIVER_EXPORTED)
-        Log.i("IsleCraft", "Debug command receiver registered (debuggable build only)")
+        registerReceiver(
+            receiver,
+            IntentFilter("com.bykite.islecraft.DEBUG_CMD"),
+            android.Manifest.permission.DUMP,
+            mainHandler,
+            RECEIVER_EXPORTED,
+        )
+        Log.i("IsleCraft", "Debug command receiver registered (debuggable build + DUMP permission only)")
     }
 }
