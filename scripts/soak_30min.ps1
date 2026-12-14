@@ -140,6 +140,12 @@ $SmokeClick2 = Invoke-UiClick '山城'
 Start-Sleep -Seconds 2
 $SmokeClick3 = Invoke-UiClick '白昼'
 Start-Sleep -Seconds 2
+
+# Cold-restart blueprint persistence smoke: save non-default sea_beacon_isle to isolated soak subdir before force-stop
+Invoke-DebugCmd -Cmd 'preset' -Val 'sea_beacon_isle'
+Start-Sleep -Seconds 2
+Invoke-DebugCmd -Cmd 'export' -Val 'json' -ExtraStrings @{ subdir = 'soak' }
+Start-Sleep -Seconds 2
 $SmokePassed = ($SmokeClick1 -and $SmokeClick2 -and $SmokeClick3)
 
 & adb -s $Device shell am force-stop $Package 2>&1 | Out-Null
@@ -163,6 +169,22 @@ $LogProc = Start-Process -FilePath 'adb' `
     -NoNewWindow -PassThru
 
 Write-Step "Started continuous logcat recorder (PID=$($LogProc.Id)) -> $LogPath"
+Start-Sleep -Seconds 1
+
+# Verify cold-restart recovery of sea_beacon_isle from isolated soak subdir (proves persisted .last_blueprint across PIDs)
+Invoke-DebugCmd -Cmd 'import_json' -Val '' -ExtraStrings @{ subdir = 'soak' }
+Start-Sleep -Seconds 2
+# Reset back to Misty Jiangnan + verify live 4th-story Poetic Card unlock (叠院凌空: 5/8 -> 6/8) then undo cleanly
+Invoke-DebugCmd -Cmd 'preset' -Val 'misty_jiangnan'
+Start-Sleep -Seconds 2
+Invoke-DebugCmd -Cmd 'status' -Val ''
+Start-Sleep -Milliseconds 800
+Invoke-DebugCmd -Cmd 'tap' -Val '' -ExtraInts @{ x = 3; y = 3; z = 3 } -ExtraStrings @{ brush = 'house' }
+Start-Sleep -Seconds 1
+Invoke-DebugCmd -Cmd 'status' -Val ''
+Start-Sleep -Milliseconds 800
+Invoke-UiClick '撤销' | Out-Null
+Start-Sleep -Seconds 1
 "elapsed_sec,timestamp,pid,total_pss_kb,java_heap_kb,native_heap_kb,ui_clicks_ok,ui_clicks_fail,debug_ops" | Out-File -FilePath $CsvPath -Encoding utf8
 
 $StartTime = Get-Date
@@ -313,6 +335,9 @@ $RequiredEvents = @(
     @{ Name = 'camera'; Pattern = 'event=camera\b' },
     @{ Name = 'preset'; Pattern = 'event=preset:' },
     @{ Name = 'grid_tap'; Pattern = 'event=tap\(' },
+    @{ Name = 'bridge_delta_2_to_3'; Pattern = 'event=tap\(4,1,4\)->stone\b.*bridges=3\b' },
+    @{ Name = 'cold_restore_azure'; Pattern = 'event=import_json\s+style=azure_isle\b' },
+    @{ Name = 'card_unlock_tiered'; Pattern = 'status\b.*cards=6/8' },
     @{ Name = 'undo'; Pattern = 'event=undo\b' },
     @{ Name = 'redo'; Pattern = 'event=redo\b' },
     @{ Name = 'export_json'; Pattern = 'event=export format=isle\.json subdir=soak' },

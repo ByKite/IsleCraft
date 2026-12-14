@@ -744,6 +744,30 @@ class IsleCoreTest {
     }
 
     @Test
+    fun `33 demo script actions live-unlock bridge delta and tiered_courtyard poetic card on misty jiangnan`() {
+        val base = IslePresets.MISTY_JIANGNAN.grid
+        val baseRes = IsleGrammarEngine.build(base)
+        val baseCards = PoeticCards.evaluateAll(baseRes.metrics)
+        assertEquals(2, baseRes.metrics.archBridgeCount)
+        assertEquals(3, baseRes.metrics.maxStoryLevel)
+        assertFalse(baseCards.first { it.card.id == "tiered_courtyard" }.completed)
+        val baseUnlocked = baseCards.count { it.completed }
+
+        // Demo 0:03-0:07: place STONE at (4,1,4) over canal -> live bridge count 2 -> 3
+        val withBridge = base.withCell(4, 1, 4, CellType.STONE)
+        val bridgeRes = IsleGrammarEngine.build(withBridge)
+        assertEquals(3, bridgeRes.metrics.archBridgeCount)
+
+        // Demo 1:30-2:00: place 4th-story HOUSE at (3,3,3) atop L2 house -> tiered_courtyard unlocks live!
+        val with4thStory = base.withCell(3, 3, 3, CellType.HOUSE)
+        val storyRes = IsleGrammarEngine.build(with4thStory)
+        val storyCards = PoeticCards.evaluateAll(storyRes.metrics)
+        assertEquals(4, storyRes.metrics.maxStoryLevel)
+        assertTrue(storyCards.first { it.card.id == "tiered_courtyard" }.completed)
+        assertEquals(baseUnlocked + 1, storyCards.count { it.completed })
+    }
+
+    @Test
     fun `28 performance benchmark steady-state full 7-bucket rebuild stays well under 12 ms`() {
         val grid = IslePresets.MISTY_JIANGNAN.grid
         // Warmup JIT
