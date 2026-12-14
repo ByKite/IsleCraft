@@ -51,11 +51,11 @@ function Invoke-NodeClickByContains([string]$Needle) {
     if (-not $raw) { return $false }
     try {
         $json = $raw | ConvertFrom-Json
-        $nodes = if ($json.nodes) { $json.nodes } elseif ($json.data.nodes) { $json.data.nodes } else { @() }
-        foreach ($n in $nodes) {
-            $name = "$($n.name) $($n.text) $($n.contentDescription)"
-            if ($name -like "*$Needle*" -and $n.id) {
-                $res = (& pico-cli interact perform -d $Device --package $Package --node "$($n.id)" --action-id 16 --format json 2>&1 | Out-String)
+        $controls = if ($json.data -and $json.data.controls) { $json.data.controls } else { @() }
+        foreach ($c in $controls) {
+            $name = "$($c.name) $($c.text) $($c.contentDescription)"
+            if ($name -like "*$Needle*" -and $c.id) {
+                $res = (& pico-cli interact perform -d $Device --package $Package --node "$($c.id)" --action-id 16 --format json 2>&1 | Out-String)
                 if ($LASTEXITCODE -eq 0 -and $res -notmatch '"error"') { return $true }
             }
         }
@@ -64,7 +64,7 @@ function Invoke-NodeClickByContains([string]$Needle) {
 }
 
 function Invoke-DebugCmd([string]$Cmd, [string]$Val = '', [hashtable]$ExtraInts = @{}) {
-    $a = @('-s', $Device, 'shell', 'am', 'broadcast', '-a', "$Package.DEBUG_CMD", '--es', 'cmd', $Cmd)
+    $a = @('-s', $Device, 'shell', 'am', 'broadcast', '-a', "$Package.DEBUG_CMD", '-p', $Package, '--es', 'cmd', $Cmd)
     if ($Val) { $a += @('--es', 'val', $Val) }
     foreach ($k in $ExtraInts.Keys) {
         $a += @('--ei', $k, "$($ExtraInts[$k])")
@@ -76,7 +76,7 @@ function Take-Shot([string]$FileName) {
     $dest = Join-Path $OutDir $FileName
     & pico-cli camera reset -d $Device 2>&1 | Out-Null
     Start-Sleep -Milliseconds 500
-    & pico-cli capture screenshot -d $Device --replace $dest 2>&1 | Out-Null
+    & pico-cli capture screenshot -d $Device --spatial --size 2560x1440 --replace --out $dest 2>&1 | Out-Null
     if (Test-Path $dest) {
         $sz = (Get-Item $dest).Length
         Write-Step "Captured $FileName ($sz bytes)"
@@ -115,7 +115,7 @@ Write-Step "=== Phase 1: Cold-start -> Interact -> Exit -> Relaunch Smoke Test =
 & adb -s $Device logcat -c 2>&1 | Out-Null
 & adb -s $Device shell am force-stop $Package 2>&1 | Out-Null
 Start-Sleep -Seconds 2
-& adb -s $Device shell am start -n $Activity 2>&1 | Out-Null
+& pico-cli app launch $Package -d $Device 2>&1 | Out-Null
 Start-Sleep -Seconds 7
 
 $SmokePid1 = Get-AppPid
@@ -134,7 +134,7 @@ Start-Sleep -Seconds 3
 $StoppedPid = Get-AppPid
 Write-Step "Post force-stop PID = '$StoppedPid' (expected empty)"
 
-& adb -s $Device shell am start -n $Activity 2>&1 | Out-Null
+& pico-cli app launch $Package -d $Device 2>&1 | Out-Null
 Start-Sleep -Seconds 7
 $InitialPid = Get-AppPid
 if (-not $InitialPid -or $InitialPid -eq $SmokePid1) {
