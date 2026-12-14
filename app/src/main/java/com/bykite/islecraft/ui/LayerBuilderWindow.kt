@@ -167,9 +167,16 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             bold = true,
                         )
                         GardenText(
-                            if (layer > 0) "浅框=L${layer - 1}支撑位 · 青框=3D光框位置" else "底层 L0 自动生长浮岩底锥与垂瀑",
-                            color = GardenPalette.inkMuted,
+                            if (state.firstBridgeGuide.active) {
+                                state.firstBridgeGuide.promptZh(layer, state.selectedBrush)
+                            } else if (layer > 0) {
+                                "浅框=L${layer - 1}支撑位 · 青框=3D光框位置"
+                            } else {
+                                "底层 L0 自动生长浮岩底锥与垂瀑"
+                            },
+                            color = if (state.firstBridgeGuide.active) GardenPalette.amber else GardenPalette.inkMuted,
                             size = 11.sp,
+                            bold = state.firstBridgeGuide.active,
                         )
                     }
                     GardenChip(
@@ -191,13 +198,16 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             val below = if (layer > 0) grid.get(x, layer - 1, z) else CellType.EMPTY
                             val hasBelowSupport = layer > 0 && below != CellType.EMPTY
                             val isFocused = cursor != null && cursor.x == x && cursor.y == layer && cursor.z == z
+                            val isGuideTarget = state.firstBridgeGuide.isTargetCell(layer, x, z, grid)
 
                             val fill = when {
                                 cell != CellType.EMPTY -> cellFillColor(cell)
+                                isGuideTarget -> Color(0xFF3A2E14)
                                 hasBelowSupport -> Color(0xFF1D3038)
                                 else -> GardenPalette.cellEmpty
                             }
                             val stroke = when {
+                                isGuideTarget -> GardenPalette.amber
                                 isFocused && cursor!!.isErase -> GardenPalette.vermilion
                                 isFocused -> GardenPalette.amber
                                 cell != CellType.EMPTY -> Color(0x55FFFFFF)
@@ -210,7 +220,7 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                                     .height(41.dp)
                                     .clip(CellShape)
                                     .background(fill)
-                                    .border(if (isFocused) 2.dp else 1.dp, stroke, CellShape)
+                                    .border(if (isFocused || isGuideTarget) 2.dp else 1.dp, stroke, CellShape)
                                     .semantics(mergeDescendants = true) {
                                         contentDescription = "格网_${x}_${z}"
                                     }
@@ -222,6 +232,13 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                                         text = cell.shortZh,
                                         color = cellTextColor(cell),
                                         size = 14.sp,
+                                        bold = true,
+                                    )
+                                } else if (isGuideTarget) {
+                                    GardenText(
+                                        text = "桥+",
+                                        color = GardenPalette.amber,
+                                        size = 12.sp,
                                         bold = true,
                                     )
                                 } else if (hasBelowSupport) {

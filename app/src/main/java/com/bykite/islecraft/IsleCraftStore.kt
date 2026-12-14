@@ -67,6 +67,7 @@ data class IsleCraftUiState(
     val timelapseLabelZh: String?,
     val evolutionToast: EvolutionToast?,
     val evolutionToastRevision: Long,
+    val firstBridgeGuide: FirstBridgeGuideState,
     val cursor: SpatialCursorState?,
     val cursorRevision: Long,
     val soundMuted: Boolean,
@@ -116,7 +117,7 @@ object IsleCraftStore {
             themeRevision = 1L,
             style = initialPreset.recommendedStyle,
             timeOfDay = initialPreset.recommendedTime,
-            selectedLayer = 0,
+            selectedLayer = FirstBridgeGuideState.TARGET_Y,
             selectedBrush = CellType.STONE,
             cutawayEnabled = false,
             timelapseActive = false,
@@ -125,8 +126,15 @@ object IsleCraftStore {
             timelapseLabelZh = null,
             evolutionToast = null,
             evolutionToastRevision = 0L,
-            cursor = null,
-            cursorRevision = 0L,
+            firstBridgeGuide = FirstBridgeGuideState.initial(),
+            cursor = SpatialCursorState(
+                x = FirstBridgeGuideState.TARGET_X,
+                y = FirstBridgeGuideState.TARGET_Y,
+                z = FirstBridgeGuideState.TARGET_Z,
+                isErase = false,
+                isLayerFocus = true,
+            ),
+            cursorRevision = 1L,
             soundMuted = false,
             centerTapMode = CenterTapMode.BUILD,
             newlyLitRules = emptySet(),
@@ -139,7 +147,7 @@ object IsleCraftStore {
             autoRotate = false,
             cameraPreset = DioramaCameraPreset.HERO_ISO,
             cameraRevision = 1L,
-            lastActionNote = "已载入「${initialPreset.titleZh}」· 点击左侧格网或中央浮岛即时筑境",
+            lastActionNote = "首步体验：在 L1 高亮「桥+」水道格落一格青石，即时遇水成桥",
             lastExportSummary = null,
             lastExportReport = null,
             lastJsonPath = null,
@@ -243,6 +251,19 @@ object IsleCraftStore {
         }
 
         val toastChanged = toast != null || prevState.evolutionToast != null
+        val prevGuide = prevState.firstBridgeGuide
+        val nextGuide = when {
+            !prevGuide.active -> prevGuide
+            rebuilt.metrics.archBridgeCount > prevState.buildResult.metrics.archBridgeCount -> {
+                Log.i(TAG, "event=first_bridge_guide status=completed bridges=${rebuilt.metrics.archBridgeCount}")
+                prevGuide.onBridgeBuilt()
+            }
+            snapshot.activePresetId != FirstBridgeGuideState.TARGET_PRESET_ID ||
+                snapshot.grid.get(prevGuide.targetX, prevGuide.targetY, prevGuide.targetZ) != CellType.EMPTY ||
+                eventName == "clear" ||
+                eventName == "import_json" -> prevGuide.onDismissed()
+            else -> prevGuide
+        }
         _uiState.value = prevState.copy(
             islandName = snapshot.islandName,
             activePresetId = snapshot.activePresetId,
@@ -256,6 +277,7 @@ object IsleCraftStore {
             timeOfDay = snapshot.timeOfDay,
             evolutionToast = toast,
             evolutionToastRevision = if (toastChanged) prevState.evolutionToastRevision + 1L else prevState.evolutionToastRevision,
+            firstBridgeGuide = nextGuide,
             cursor = cursor ?: prevState.cursor,
             cursorRevision = if (cursor != null) prevState.cursorRevision + 1L else prevState.cursorRevision,
             newlyLitRules = diff.newlyActivatedRules,
@@ -368,6 +390,7 @@ object IsleCraftStore {
     }
 
     fun toggleCenterTapMode() {
+        if (_uiState.value.timelapseActive) cancelTimelapseLocked(restoreMesh = true)
         val prev = _uiState.value
         val next = if (prev.centerTapMode == CenterTapMode.BUILD) CenterTapMode.CYCLE_TIME else CenterTapMode.BUILD
         _uiState.value = prev.copy(
@@ -382,6 +405,7 @@ object IsleCraftStore {
     }
 
     fun setBrush(brush: CellType) {
+        if (_uiState.value.timelapseActive) cancelTimelapseLocked(restoreMesh = true)
         _uiState.value = _uiState.value.copy(
             selectedBrush = brush,
             lastActionNote = "画笔：${brush.titleZh} — ${brush.hintZh}",
@@ -393,8 +417,9 @@ object IsleCraftStore {
         val wasTimelapse = _uiState.value.timelapseActive
         if (wasTimelapse) cancelTimelapseLocked(restoreMesh = false)
         val cur = _uiState.value
-        val focusX = cur.cursor?.x ?: 4
-        val focusZ = cur.cursor?.z ?: 4
+        val useGuideCell = cur.firstBridgeGuide.active && clamped == cur.firstBridgeGuide.targetY
+        val focusX = if (useGuideCell) cur.firstBridgeGuide.targetX else (cur.cursor?.x ?: 4)
+        val focusZ = if (useGuideCell) cur.firstBridgeGuide.targetZ else (cur.cursor?.z ?: 4)
         val nextCursor = SpatialCursorState(x = focusX, y = clamped, z = focusZ, isErase = false, isLayerFocus = true)
         val queuedAt = System.nanoTime()
         val nextRender = buildRenderResult(cur.grid, cur.buildResult, cur.cutawayEnabled, clamped)
@@ -515,18 +540,43 @@ object IsleCraftStore {
                     delay(stepDelayMs)
                 }
                 val doneState = _uiState.value
-                val finalRender = buildRenderResult(doneState.grid, doneState.buildResult, doneState.cutawayEnabled, doneState.selectedLayer)
+                val restoreGuideFocus = doneState.firstBridgeGuide.shouldRestoreFocusAfterTimelapse(
+                    doneState.activePresetId,
+                    doneState.grid,
+                )
+                val targetLayer = if (restoreGuideFocus) doneState.firstBridgeGuide.targetY else doneState.selectedLayer
+                val targetBrush = if (restoreGuideFocus) CellType.STONE else doneState.selectedBrush
+                val targetCursor = if (restoreGuideFocus) {
+                    SpatialCursorState(
+                        x = doneState.firstBridgeGuide.targetX,
+                        y = doneState.firstBridgeGuide.targetY,
+                        z = doneState.firstBridgeGuide.targetZ,
+                        isErase = false,
+                        isLayerFocus = true,
+                    )
+                } else {
+                    doneState.cursor
+                }
+                val finalRender = buildRenderResult(doneState.grid, doneState.buildResult, doneState.cutawayEnabled, targetLayer)
                 _uiState.value = doneState.copy(
                     timelapseActive = false,
                     timelapseStep = frames.size,
                     timelapseTotal = frames.size,
                     timelapseLabelZh = null,
+                    selectedLayer = targetLayer,
+                    selectedBrush = targetBrush,
+                    cursor = targetCursor,
+                    cursorRevision = if (restoreGuideFocus) doneState.cursorRevision + 1L else doneState.cursorRevision,
                     renderBuildResult = finalRender,
                     meshRevision = doneState.meshRevision + 1L,
                     meshQueuedNanoTime = System.nanoTime(),
                     evolutionToast = null,
                     evolutionToastRevision = doneState.evolutionToastRevision + 1L,
-                    lastActionNote = "筑境生长回放完成（${frames.size} 阶段 · ${doneState.buildResult.metrics.totalTriangles} 面）",
+                    lastActionNote = if (restoreGuideFocus) {
+                        "筑境回放完成 · 在 L1 高亮「桥+」水道格落一格青石，即时遇水成桥"
+                    } else {
+                        "筑境生长回放完成（${frames.size} 阶段 · ${doneState.buildResult.metrics.totalTriangles} 面）"
+                    },
                 )
                 Log.i(TAG, "event=timelapse_done frames=${frames.size}")
             } finally {
@@ -621,6 +671,11 @@ object IsleCraftStore {
                 timeOfDay = preset.recommendedTime,
                 evolutionToast = null,
                 evolutionToastRevision = prev.evolutionToastRevision + 1L,
+                firstBridgeGuide = if (preset.id != FirstBridgeGuideState.TARGET_PRESET_ID) {
+                    prev.firstBridgeGuide.onDismissed()
+                } else {
+                    prev.firstBridgeGuide
+                },
                 newlyLitRules = emptySet(),
                 cardStatuses = PoeticCards.evaluateAll(rebuilt.metrics),
                 lastActionNote = "已载入预设「${preset.titleZh}」· ${rebuilt.metrics.archBridgeCount} 拱桥 / ${rebuilt.metrics.evolvedPavilionCount} 亭阁",

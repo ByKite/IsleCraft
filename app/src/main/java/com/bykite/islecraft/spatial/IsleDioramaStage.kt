@@ -689,7 +689,13 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                             tx.quaternion = tx.quaternion * stepRot
                         }
                     }
-                    holder.syncCursor(state.cursor, cursorVisible, animSec)
+                    val guideBeaconActive = state.firstBridgeGuide.active &&
+                        !state.timelapseActive &&
+                        state.selectedLayer == state.firstBridgeGuide.targetY &&
+                        state.cursor?.x == state.firstBridgeGuide.targetX &&
+                        state.cursor?.y == state.firstBridgeGuide.targetY &&
+                        state.cursor?.z == state.firstBridgeGuide.targetZ
+                    holder.syncCursor(state.cursor, cursorVisible || guideBeaconActive, animSec)
 
                     if (scaleDirty) {
                         tx.setScaleVector(uniform(STAGE_BASE_SCALE * userScale))
@@ -830,13 +836,14 @@ private fun DioramaTopPlaque(state: IsleCraftUiState, showToast: Boolean) {
     val m = state.buildResult.metrics
     val unlocked = state.cardStatuses.count { it.completed }
     val toast = state.evolutionToast
+    val showGuidePill = !(showToast && toast != null) && state.firstBridgeGuide.active && !state.timelapseActive
     Column(
         modifier = Modifier
             .clip(CardShape)
             .background(GardenPalette.panelBg)
             .border(
                 1.dp,
-                if (showToast && toast != null) GardenPalette.amber else GardenPalette.borderSubtle,
+                if ((showToast && toast != null) || showGuidePill) GardenPalette.amber else GardenPalette.borderSubtle,
                 CardShape,
             )
             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -900,6 +907,20 @@ private fun DioramaTopPlaque(state: IsleCraftUiState, showToast: Boolean) {
                     color = GardenPalette.inkSoft,
                     size = 12.sp,
                 )
+            }
+        } else if (showGuidePill) {
+            Row(
+                modifier = Modifier
+                    .clip(PillShape)
+                    .background(GardenPalette.amberDeep)
+                    .border(1.dp, GardenPalette.amber, PillShape)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GardenText("首步引导", color = GardenPalette.amber, size = 12.sp, bold = true)
+                GardenText("「在水道上落一格青石」", color = GardenPalette.inkPrimary, size = 14.sp, bold = true)
+                GardenText("轻点左窗 L1 亮框「桥+」格 · 遇水成桥", color = GardenPalette.inkSoft, size = 12.sp)
             }
         }
     }

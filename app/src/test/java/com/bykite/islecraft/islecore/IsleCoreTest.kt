@@ -1006,6 +1006,46 @@ class IsleCoreTest {
     }
 
     @Test
+    fun `36 first bridge guide targets L1 canal gap (4,1,4), builds 3rd bridge on single stone tap, and dismisses`() {
+        val base = IslePresets.MISTY_JIANGNAN.grid
+        val guide = FirstBridgeGuideState.initial()
+        assertTrue(guide.active)
+        assertFalse(guide.completed)
+        assertEquals(1, guide.targetY)
+        assertTrue(guide.isTargetCell(1, 4, 4, base))
+        assertFalse(guide.isTargetCell(0, 4, 4, base))
+        assertFalse(guide.isTargetCell(1, 3, 4, base))
+
+        // Placing STONE at the guided L1 canal gap evolves the 3rd arch bridge and dismisses the guide permanently
+        val builtGrid = base.withCell(guide.targetX, guide.targetY, guide.targetZ, CellType.STONE)
+        val builtRes = IsleGrammarEngine.build(builtGrid)
+        assertEquals(3, builtRes.metrics.archBridgeCount)
+        assertFalse(guide.isTargetCell(1, 4, 4, builtGrid))
+
+        val finished = guide.onBridgeBuilt()
+        assertFalse(finished.active)
+        assertTrue(finished.completed)
+        assertFalse(finished.isTargetCell(1, 4, 4, base))
+    }
+
+    @Test
+    fun `37 first bridge guide restores focus after timelapse when pending and adapts prompt by layer or brush`() {
+        val misty = IslePresets.MISTY_JIANGNAN
+        val guide = FirstBridgeGuideState.initial()
+        assertTrue(guide.shouldRestoreFocusAfterTimelapse(misty.id, misty.grid))
+        assertFalse(guide.shouldRestoreFocusAfterTimelapse(IslePresets.CLOUD_PAVILIONS.id, IslePresets.CLOUD_PAVILIONS.grid))
+
+        assertTrue(guide.promptZh(selectedLayer = 1, selectedBrush = CellType.STONE).contains("桥+"))
+        assertTrue(guide.promptZh(selectedLayer = 0, selectedBrush = CellType.STONE).contains("L1"))
+        assertTrue(guide.promptZh(selectedLayer = 1, selectedBrush = CellType.HOUSE).contains("青石"))
+
+        val dismissed = guide.onDismissed()
+        assertFalse(dismissed.active)
+        assertTrue(dismissed.completed)
+        assertFalse(dismissed.shouldRestoreFocusAfterTimelapse(misty.id, misty.grid))
+    }
+
+    @Test
     fun `28 performance benchmark steady-state full 7-bucket rebuild stays well under 12 ms`() {
         val grid = IslePresets.MISTY_JIANGNAN.grid
         // Warmup JIT
