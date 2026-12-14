@@ -280,6 +280,23 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         }
     }
 
+    /** From the lower edge a-b to ridge d-c, raised tile rolls follow the pitch. */
+    fun addRibbedSlope(a: Vec3, b: Vec3, c: Vec3, d: Vec3, count: Int, u: Float = 0.15f) {
+        addQuad(a, b, c, d, u)
+        val base = b - a
+        val ridge = c - d
+        val halfWidth = base.normalized() * (0.016f * IsleSpec.CELL_SIZE)
+        val lift = Vec3(0f, 0.021f * IsleSpec.CELL_SIZE, 0f)
+        for (i in 1..count) {
+            val t = i.toFloat() / (count + 1)
+            val lo = a + base * t
+            val hi = d + ridge * t
+            addQuad(lo - halfWidth, lo + lift, hi + lift, hi - halfWidth, u = 0.45f)
+            addQuad(lo + lift, lo + halfWidth, hi + halfWidth, hi + lift, u = 0.45f)
+            addTri(lo - halfWidth, lo + halfWidth, lo + lift, u = 0.45f)
+        }
+    }
+
     /**
      * Swept Oriental upturned roof tier with flared upturned corners (飞檐翘角)!
      * Combines an upper pitched pyramid/frustum with 4 upturned flaring eave eaves + corner fins.
@@ -358,6 +375,12 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
             addTri(m1, m0, apex, uMain)
             addTri(m2, m1, apex, uMain)
             addTri(m0, m3, apex, uMain)
+        } else if (ridgeHalfZ == 0f) {
+            // A line ridge closes with triangles on the hips, not collapsed quads.
+            addRibbedSlope(m3, m2, t2, t3, count = 3, u = uMain)
+            addRibbedSlope(m1, m0, t0, t1, count = 3, u = uMain)
+            addTri(m2, m1, t1, uMain)
+            addTri(m0, m3, t3, uMain)
         } else {
             addQuad(m3, m2, t2, t3, uMain)
             addQuad(m1, m0, t0, t1, uMain)

@@ -15,9 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bykite.islecraft.IsleCraftStore
@@ -156,11 +155,10 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                                     .clip(CellShape)
                                     .background(fill)
                                     .border(1.dp, stroke, CellShape)
-                                    .clickable { IsleCraftStore.tapCell(x, z) }
-                                    .clearAndSetSemantics {
+                                    .semantics(mergeDescendants = true) {
                                         contentDescription = "格网_${x}_${z}"
-                                        role = Role.Button
-                                    },
+                                    }
+                                    .clickable(role = Role.Button) { IsleCraftStore.tapCell(x, z) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (cell != CellType.EMPTY) {

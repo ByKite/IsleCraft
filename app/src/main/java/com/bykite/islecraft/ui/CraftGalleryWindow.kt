@@ -15,9 +15,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bykite.islecraft.ExportFormat
@@ -127,11 +126,10 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
                     .clip(CardShape)
                     .background(if (active) GardenPalette.jadeDeep else GardenPalette.cardBg)
                     .border(1.dp, if (active) GardenPalette.jade else GardenPalette.borderSubtle, CardShape)
-                    .clickable { IsleCraftStore.loadPreset(preset) }
-                    .clearAndSetSemantics {
-                        contentDescription = preset.titleZh
-                        role = Role.Button
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "预设_${preset.titleZh}"
                     }
+                    .clickable(role = Role.Button) { IsleCraftStore.loadPreset(preset) }
                     .padding(horizontal = 14.dp, vertical = 11.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

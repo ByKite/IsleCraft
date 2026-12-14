@@ -258,7 +258,16 @@ class IsleCoreTest {
                     val ny = m.normals[i * 3 + 1]
                     val nz = m.normals[i * 3 + 2]
                     val len = sqrt(nx * nx + ny * ny + nz * nz)
-                    assertTrue("Non-unit normal length=$len in ${preset.id}/${bucket.id}", abs(len - 1f) < 0.02f)
+                    assertTrue("Non-unit normal length=$len in ${preset.id}/${bucket.id}", len in 0.99f..1.01f)
+                }
+                fun vertex(i: Int): Vec3 {
+                    val p = m.triangleIndices[i] * 3
+                    return Vec3(m.positions[p], m.positions[p + 1], m.positions[p + 2])
+                }
+                for (i in m.triangleIndices.indices step 3) {
+                    val a = vertex(i)
+                    val cross = (vertex(i + 1) - a).cross(vertex(i + 2) - a)
+                    assertTrue("Degenerate face ${i / 3} in ${preset.id}/${bucket.id}", cross.length() > 1e-9f)
                 }
             }
         }
@@ -434,6 +443,194 @@ class IsleCoreTest {
         val resAfter = IsleGrammarEngine.build(after)
         assertEquals(1, resAfter.metrics.archBridgeCount)
         assertTrue(resAfter.metrics.totalTriangles > resBefore.metrics.totalTriangles)
+    }
+
+    @Test
+    fun `only an exposed ground water edge spills and its stone cheeks leave the channel open`() {
+        val s = IsleSpec.CELL_SIZE
+        var pond = IsleGrid.empty().withCell(4, 0, 4, CellType.WATER)
+        for ((x, z) in listOf(3 to 4, 5 to 4, 4 to 3, 4 to 5)) {
+            pond = pond.withCell(x, 0, z, CellType.STONE)
+        }
+        fun lowestWater(grid: IsleGrid): Float {
+            val water = IsleGrammarEngine.build(grid).bucket(MaterialBucket.WATER)
+            return (0 until water.vertexCount).minOf { water.positions[it * 3 + 1] } / s
+        }
+        assertTrue(lowestWater(pond) > 0f)
+        assertTrue(lowestWater(IsleGrid.empty().withCell(4, 1, 4, CellType.WATER)) > 1f)
+        val spill = pond.withCell(4, 0, 5, CellType.EMPTY)
+        assertTrue(lowestWater(spill) in -1.55f..-1.15f)
+        val result = IsleGrammarEngine.build(spill)
+        val mesh = result.bucket(MaterialBucket.WATER)
+        val below = (0 until mesh.vertexCount).filter { mesh.positions[it * 3 + 1] < -0.5f * s }
+        assertTrue(below.all { mesh.positions[it * 3 + 2] > 0f })
+        assertTrue(below.map { mesh.uvs[it * 2] }.containsAll(listOf(0.16f, 0.52f, 0.86f)))
+        val wall = result.bucket(MaterialBucket.WALL)
+        val lip = (0 until wall.vertexCount).filter {
+            wall.positions[it * 3 + 1] > 0.39f * s && wall.positions[it * 3 + 2] > -0.11f * s
+        }.map { wall.positions[it * 3] / s + 0.5f }
+        assertTrue(lip.any { it in 0.20f..0.32f } && lip.any { it in -0.32f..-0.20f })
+        for (i in wall.triangleIndices.indices step 3) {
+            val a = wall.triangleIndices[i] * 3
+            if (wall.positions[a + 2] < -0.11f * s || wall.positions[a + 1] < 0.39f * s) continue
+            val xs = (i..i + 2).map { wall.positions[wall.triangleIndices[it] * 3] / s + 0.5f }
+            assertFalse(xs.min() < 0f && xs.max() > 0f)
+        }
+    }
+
+    @Test
+    fun `open pond grows lotus without buildings and either bridge clears the pads but reflects its lights`() {
+        val s = IsleSpec.CELL_SIZE
+        val pond = IsleGrid.empty().withCell(4, 0, 4, CellType.WATER).withCell(4, 0, 5, CellType.WATER)
+        fun pads(result: IsleBuildResult): Set<Float> {
+            val m = result.bucket(MaterialBucket.FOLIAGE)
+            return (0 until m.vertexCount).filter {
+                m.positions[it * 3 + 1] > 0.39f * s && m.positions[it * 3 + 2] < 0f
+            }.mapTo(mutableSetOf()) { m.uvs[it * 2] }
+        }
+        val unlit = IsleGrammarEngine.build(pond)
+        assertTrue(pads(unlit).containsAll(listOf(0.15f, 0.45f, 0.90f)))
+        assertTrue(unlit.bucket(MaterialBucket.GLOW).isEmpty)
+        val banks = pond.withCell(3, 0, 4, CellType.STONE).withCell(5, 0, 4, CellType.STONE)
+        for (grid in listOf(banks, pond.withCell(4, 1, 4, CellType.STONE))) {
+            val result = IsleGrammarEngine.build(grid)
+            assertTrue(pads(result).isEmpty())
+            val lights = result.bucket(MaterialBucket.GLOW)
+            val glints = (0 until lights.vertexCount).filter { lights.uvs[2 * it] == 0.18f }
+            assertTrue(glints.all {
+                lights.normals[3 * it + 1] > 0.99f && abs(lights.positions[3 * it + 1] - 0.397f * s) < 1e-7f
+            })
+            val z = glints.map { lights.positions[3 * it + 2] / s }
+            assertTrue(z.any { it < -0.8f } && z.any { it in -0.2f..0f } && z.any { it > 0f })
+        }
+    }
+
+    @Test
+    fun `ridge tails appear in pairs above the coping and never along shared seams`() {
+        val s = IsleSpec.CELL_SIZE
+        val single = IsleGrid.empty().withCell(4, 0, 4, CellType.HOUSE)
+        for (axis in listOf(0, 2)) {
+            val dx = if (axis == 0) 1 else 0
+            val dz = 1 - dx
+            val row = single.withCell(4 - dx, 0, 4 - dz, CellType.HOUSE)
+                .withCell(4 + dx, 0, 4 + dz, CellType.HOUSE)
+            val roof = IsleGrammarEngine.build(row).bucket(MaterialBucket.ROOF)
+            val tips = (0 until roof.vertexCount).filter {
+                roof.uvs[2 * it] == 0.76f && roof.positions[3 * it + 1] > 1.60f * s
+            }.map { roof.positions[3 * it + axis] / s + 0.5f }
+            assertTrue(tips.any { it < -1f } && tips.any { it > 1f })
+            assertTrue(tips.none { abs(it) < 1f })
+        }
+    }
+
+    @Test
+    fun `rim vines hang from moss shelves and keep the interior clear`() {
+        var grid = IsleGrid.empty()
+        for (z in 3..5) for (x in 3..5) grid = grid.withCell(x, 0, z, CellType.STONE)
+        val result = IsleGrammarEngine.build(grid)
+        val s = IsleSpec.CELL_SIZE
+        val vines = result.bucket(MaterialBucket.FOLIAGE)
+        assertTrue((0 until vines.vertexCount).any {
+            vines.uvs[2 * it] == 0.72f && vines.positions[3 * it + 1] < -0.5f * s
+        })
+        assertTrue((0 until vines.vertexCount).all {
+            maxOf(abs(vines.positions[3 * it] / s + 0.5f), abs(vines.positions[3 * it + 2] / s + 0.5f)) > 1.5f
+        })
+        val rock = result.bucket(MaterialBucket.ROCK)
+        assertTrue((0 until rock.vertexCount).any {
+            rock.uvs[2 * it] == 0.12f && rock.positions[3 * it + 1] < 0f && rock.normals[3 * it + 1] > 0.99f
+        })
+    }
+
+    @Test
+    fun `every preset fits the triangle and steady state full rebuild budgets`() {
+        for (preset in IslePresets.all) {
+            val grid = preset.grid
+            repeat(15) { IsleGrammarEngine.build(grid) }
+            val samples = DoubleArray(40)
+            var triangles = 0
+            for (i in samples.indices) {
+                val start = System.nanoTime()
+                val result = IsleGrammarEngine.build(grid)
+                samples[i] = (System.nanoTime() - start) / 1e6
+                triangles = result.buckets.values.sumOf { it.triangleCount }
+                assertEquals(triangles, result.metrics.totalTriangles)
+                assertTrue("${preset.id}: $triangles triangles", triangles < 24_000)
+            }
+            samples.sort()
+            val avg = samples.average()
+            val p95 = samples[37]
+            println("%s: %d tris, avg=%.3f ms, p95=%.3f ms, max=%.3f ms".format(
+                preset.id, triangles, avg, p95, samples.last()))
+            assertTrue("${preset.id}: slowest rebuild ${samples.last()} ms", samples.last() < 12.0)
+        }
+    }
+
+    private fun BucketMeshData.pointsAt(u: Float) = (0 until vertexCount)
+        .filter { uvs[it * 2] == u }
+        .map { Vec3(positions[it * 3], positions[it * 3 + 1], positions[it * 3 + 2]) * (1f / IsleSpec.CELL_SIZE) }
+
+    @Test
+    fun `waterfall keeps its curved tongue and foam away from the house landing`() {
+        val grid = IsleGrid.empty().withCell(4, 0, 4, CellType.WATER).withCell(3, 0, 4, CellType.HOUSE)
+        val res = IsleGrammarEngine.build(grid)
+        val water = res.bucket(MaterialBucket.WATER)
+        val curtain = water.pointsAt(0.16f).filter { it.y < 0f }
+        assertTrue(curtain.any { it.x > 0f } && curtain.any { it.z > 0f } && curtain.any { it.z < -1f })
+        assertTrue(curtain.none { it.x < -1f })
+        val east = curtain.filter { it.x > 0f }.distinctBy { it.y }.sortedByDescending { it.y }
+        assertTrue(east.size >= 3 && east.zipWithNext().all { (a, b) -> a.x < b.x })
+        val foam = water.pointsAt(0.86f).filter { it.x > 0f }
+        assertTrue(foam.any { it.y > 0.39f } && foam.minOf { it.y } in -1.55f..-1.15f)
+        val stone = res.bucket(MaterialBucket.WALL).pointsAt(0.68f)
+        assertTrue(stone.any { abs(it.x + 0.71f) < 0.001f && abs(it.y - 0.44f) < 0.001f })
+    }
+
+    @Test
+    fun `willow and house favor deterministic lotus pads but only house casts gold`() {
+        val pool = IsleGrid.empty().withCell(4, 0, 3, CellType.WATER).withCell(5, 0, 3, CellType.WATER)
+        for (bank in listOf(CellType.HOUSE, CellType.TREE)) {
+            val grid = pool.withCell(3, 0, 3, bank)
+            val res = IsleGrammarEngine.build(grid)
+            val leaves = res.bucket(MaterialBucket.FOLIAGE)
+            for (u in listOf(0.15f, 0.45f)) {
+                assertTrue(leaves.pointsAt(u).any { it.y in 0.39f..0.42f && it.x in -1f..0f })
+            }
+            assertArrayEquals(leaves.positions, IsleGrammarEngine.build(grid).bucket(MaterialBucket.FOLIAGE).positions, 0f)
+            val gold = res.bucket(MaterialBucket.GLOW).pointsAt(0.18f).filter { it.x in -1f..0f }
+            assertEquals(bank == CellType.HOUSE, gold.isNotEmpty())
+            assertTrue(gold.all { abs(it.y - 0.397f) < 0.0001f })
+        }
+    }
+
+    @Test
+    fun `standalone hip carries raised tile rolls and a pair of swept ridge tips`() {
+        val roof = IsleGrammarEngine.build(IsleGrid.empty().withCell(4, 0, 4, CellType.HOUSE)).bucket(MaterialBucket.ROOF)
+        val tips = roof.pointsAt(0.76f).filter { it.y > 1.66f }.distinct()
+        assertEquals(2, tips.size)
+        assertTrue(tips.minOf { it.x } < -0.69f && tips.maxOf { it.x } > -0.31f)
+        val ribs = roof.pointsAt(0.45f).filter { it.y > 1.45f }
+        assertTrue(ribs.map { it.x }.distinct().size >= 3)
+    }
+
+    @Test
+    fun `ground courtyard door has an octagonal timber reveal and overhead tablet on each face`() {
+        var grid = IsleGrid.empty().withCell(4, 0, 4, CellType.HOUSE)
+        for ((dx, dz) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
+            grid = grid.withCell(4 + dx, 0, 4 + dz, CellType.STONE)
+        }
+        val res = IsleGrammarEngine.build(grid)
+        val trim = res.bucket(MaterialBucket.WOOD).pointsAt(0.22f)
+        val crown = trim.maxOf { it.y }
+        val tablets = res.bucket(MaterialBucket.WOOD).pointsAt(0.48f).filter { it.y > crown }
+        assertEquals(4, res.metrics.windowCount)
+        for (side in listOf(-1, 1)) {
+            val face = -0.5f + side * 0.462f
+            assertEquals(8, trim.filter { abs(it.x - face) < 0.001f }.distinct().size)
+            assertEquals(8, trim.filter { abs(it.z - face) < 0.001f }.distinct().size)
+            assertTrue(tablets.any { (it.x - face) * side > 0f })
+            assertTrue(tablets.any { (it.z - face) * side > 0f })
+        }
     }
 
     @Test
