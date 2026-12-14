@@ -170,6 +170,7 @@ $UiClicksOk = 0
 $UiClicksFail = 0
 $DebugOps = 0
 $PidRestarts = 0
+$LogExitedEarly = $false
 $Shot00Ok = $false
 $Shot15Ok = $false
 $Shot30Ok = $false
@@ -215,6 +216,10 @@ try {
         if ($elapsed -ge $DurationSeconds) { break }
 
         if ($elapsed -ge $NextSampleAt) {
+            if ($LogProc.HasExited) {
+                $LogExitedEarly = $true
+                Write-Warning "Logcat recorder exited unexpectedly at ${elapsed}s!"
+            }
             $curPid = Get-AppPid
             if ($curPid -ne $InitialPid) {
                 $PidRestarts++
@@ -277,6 +282,10 @@ try {
     $Shot30Ok = Take-Shot 'shot_30m.png'
 
     $FinalElapsed = [int]((Get-Date) - $StartTime).TotalSeconds
+    if ($LogProc.HasExited) {
+        $LogExitedEarly = $true
+        Write-Warning "Logcat recorder had already exited before soak completion!"
+    }
     $FinalPid = Get-AppPid
     if ($FinalPid -ne $InitialPid) { $PidRestarts++ }
     $FinalMem = Get-MemSample
@@ -331,6 +340,7 @@ $PssDelta = $LastPss - $FirstPss
 
 $CorePassed = ($FinalElapsed -ge $DurationSeconds) `
     -and $SmokePassed `
+    -and (-not $LogExitedEarly) `
     -and ($PidRestarts -eq 0) `
     -and ($ErrorLines.Count -eq 0) `
     -and ($UiClicksOk -ge $MinClicksReq) `
@@ -357,7 +367,7 @@ $SummaryLines = @(
     "- **Window**: $($StartTime.ToString('yyyy-MM-dd HH:mm:ssK')) -> $((Get-Date).ToString('yyyy-MM-dd HH:mm:ssK'))",
     "- **Duration**: **$FinalElapsed s** (target >= $DurationSeconds s)",
     "- **Cold-Start -> Exit -> Relaunch Smoke**: PID1=$SmokePid1 -> stopped='$StoppedPid' -> PID2=$InitialPid (clicks: $SmokeClick1/$SmokeClick2/$SmokeClick3)",
-    "- **Soak Process Stability**: Initial PID=$InitialPid, Final PID=$FinalPid, PID restarts=**$PidRestarts**",
+    "- **Soak Process Stability**: Initial PID=$InitialPid, Final PID=$FinalPid, PID restarts=**$PidRestarts**, logcat_exited_early=**$LogExitedEarly**",
     "- **Target Error Count**: **$($ErrorLines.Count)** (${Bt}E/IsleCraft${Bt}, ${Bt}E/IsleCraft3D${Bt}, ${Bt}AndroidRuntime${Bt}, ${Bt}FATAL EXCEPTION${Bt}, ${Bt}ANR${Bt})",
     "- **Action Readback Telemetry**: **$($TelemetryLines.Count)** lines (${Bt}I/IsleCraft${Bt}); missing=**$($MissingEvents.Count)** ($($EventCounts -join ', '))",
     "- **Interactions**: Real Spatial UI clicks OK=**$UiClicksOk** / $TotalUiClicks (**${ClickRate}%**, fail=$UiClicksFail), Debug/Grid/Soak-Export ops=**$DebugOps**",
