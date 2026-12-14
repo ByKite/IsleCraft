@@ -54,18 +54,27 @@ function Get-MemSample {
     return @{ TotalPssKb = $totalPss; JavaHeapKb = $javaHeap; NativeHeapKb = $nativeHeap }
 }
 
-function Invoke-NodeClickByContains([string]$Needle) {
+function Invoke-NodeClickExactOrUnique([string]$Needle) {
     $raw = (& pico-cli interact query -d $Device --package $Package --action click --format json 2>$null | Out-String)
     if (-not $raw) { return $false }
     try {
         $json = $raw | ConvertFrom-Json
         $controls = if ($json.data -and $json.data.controls) { $json.data.controls } else { @() }
-        foreach ($c in $controls) {
-            $name = "$($c.name)"
-            if ($name -like "*$Needle*" -and $c.node) {
-                $res = (& pico-cli interact perform -d $Device --package $Package --node "$($c.node)" --action-id 16 --format json 2>&1 | Out-String)
-                if ($LASTEXITCODE -eq 0 -and $res -notmatch '"tool_status"\s*:\s*"FAILED"' -and $res -notmatch '"errors"\s*:\s*\[\s*\{') { return $true }
+        $exact = @($controls | Where-Object { "$($_.name)" -eq $Needle -and $_.node })
+        $target = if ($exact.Count -ge 1) {
+            $exact[0]
+        } else {
+            $prefix = @($controls | Where-Object { "$($_.name)" -like "$Needle *" -and $_.node })
+            if ($prefix.Count -eq 1) {
+                $prefix[0]
+            } else {
+                $matches = @($controls | Where-Object { "$($_.name)" -like "*$Needle*" -and $_.node })
+                if ($matches.Count -eq 1) { $matches[0] } else { $null }
             }
+        }
+        if ($target) {
+            $res = (& pico-cli interact perform -d $Device --package $Package --node "$($target.node)" --action-id 16 --format json 2>&1 | Out-String)
+            if ($LASTEXITCODE -eq 0 -and $res -notmatch '"tool_status"\s*:\s*"FAILED"' -and $res -notmatch '"errors"\s*:\s*\[\s*\{') { return $true }
         }
     } catch {}
     return $false
@@ -77,7 +86,7 @@ function Invoke-UiClick([string]$Label) {
         return $true
     }
     if ($out -match 'TARGET_AMBIGUOUS|NO_MATCH') {
-        return (Invoke-NodeClickByContains $Label)
+        return (Invoke-NodeClickExactOrUnique $Label)
     }
     return $false
 }
@@ -106,6 +115,16 @@ function Take-Shot([string]$FileName) {
     }
     Write-Warning "Screenshot capture failed: $FileName"
     return $false
+}
+
+function Get-StatsLine([double[]]$Values) {
+    if (-not $Values -or $Values.Count -eq 0) { return 'n=0' }
+    $sorted = $Values | Sort-Object
+    $avg = ($sorted | Measure-Object -Average).Average
+    $p95Idx = [Math]::Min($sorted.Count - 1, [int][Math]::Floor(($sorted.Count - 1) * 0.95))
+    $p95 = $sorted[$p95Idx]
+    $max = $sorted[$sorted.Count - 1]
+    return ("n={0}, avg={1:F2} ms, p95={2:F2} ms, max={3:F2} ms" -f $sorted.Count, $avg, $p95, $max)
 }
 
 # 1. Pre-check device & APK
@@ -170,7 +189,7 @@ Write-Step "Relaunch PID2 = $InitialPid (fresh clean process). Smoke clicks=$Smo
 # 3. Start background logcat capture (single :I filter per app tag captures I/W/E/F without overriding)
 if (Test-Path $LogPath) { Remove-Item $LogPath -Force }
 $LogProc = Start-Process -FilePath 'adb' `
-    -ArgumentList @('-s', $Device, 'logcat', '-v', 'threadtime', 'IsleCraft:I', 'IsleCraft3D:I', 'AndroidRuntime:E', 'ActivityManager:E', '*:S') `
+    -ArgumentList @('-s', $Device, 'logcat', '-v', 'threadtime', 'IsleCraft:I', 'IsleCraft3D:I', 'IsleSoundEngine:I', 'AndroidRuntime:E', 'ActivityManager:E', '*:S') `
     -RedirectStandardOutput $LogPath `
     -NoNewWindow -PassThru
 
@@ -180,7 +199,7 @@ Start-Sleep -Seconds 1
 # Verify cold-restart recovery of sea_beacon_isle from isolated soak subdir (proves persisted .last_blueprint across PIDs)
 Invoke-DebugCmd -Cmd 'import_json' -Val '' -ExtraStrings @{ subdir = 'soak' }
 Start-Sleep -Seconds 2
-# Reset back to Misty Jiangnan + verify live 4th-story Poetic Card unlock (叠院凌空: 5/8 -> 6/8) then undo cleanly
+# Reset back to Misty Jiangnan + verify live 4th-story Poetic Card unlock (7/8 -> 8/8) + EvolutionToast then undo cleanly
 Invoke-DebugCmd -Cmd 'preset' -Val 'misty_jiangnan'
 Start-Sleep -Seconds 2
 Invoke-DebugCmd -Cmd 'status' -Val ''
@@ -207,7 +226,7 @@ $NextSampleAt = 0
 
 $Shot00Ok = Take-Shot 'shot_00m.png'
 
-# Real spatial UI interaction cycle + isolated soak export/import verification
+# Real spatial UI interaction cycle including new cutaway, timelapse, rules encyclopedia, mute & E2E mesh sync
 $UiSequence = @(
     @{ Type = 'ui'; Label = '月夜' },
     @{ Type = 'ui'; Label = '平视水巷' },
@@ -219,15 +238,21 @@ $UiSequence = @(
     @{ Type = 'ui'; Label = '俯瞰运河' },
     @{ Type = 'ui'; Label = '江南' },
     @{ Type = 'ui'; Label = '全景' },
+    @{ Type = 'ui'; Label = '剖面透视' },
+    @{ Type = 'ui'; Label = '退出剖面' },
     @{ Type = 'ui'; Label = '360°自转' },
     @{ Type = 'ui'; Label = '暂停自转' },
+    @{ Type = 'ui'; Label = '五声' },
+    @{ Type = 'ui'; Label = '静音' },
+    @{ Type = 'ui'; Label = '规则图鉴' },
     @{ Type = 'ui'; Label = '诗意营造' },
     @{ Type = 'ui'; Label = '导出蓝图' },
     @{ Type = 'ui'; Label = '风物氛围' },
-    @{ Type = 'node_or_debug'; Needle = '云中悬阁'; Cmd = 'preset'; Val = 'cloud_pavilions' },
-    @{ Type = 'node_or_debug'; Needle = '双桥水巷'; Cmd = 'preset'; Val = 'twin_bridge_alley' },
-    @{ Type = 'node_or_debug'; Needle = '碧海孤灯'; Cmd = 'preset'; Val = 'sea_beacon_isle' },
-    @{ Type = 'node_or_debug'; Needle = '烟雨江南'; Cmd = 'preset'; Val = 'misty_jiangnan' },
+    @{ Type = 'timelapse_cycle' },
+    @{ Type = 'node_or_debug'; Needle = '预设_云中悬阁'; Cmd = 'preset'; Val = 'cloud_pavilions' },
+    @{ Type = 'node_or_debug'; Needle = '预设_双桥水巷'; Cmd = 'preset'; Val = 'twin_bridge_alley' },
+    @{ Type = 'node_or_debug'; Needle = '预设_碧海孤灯'; Cmd = 'preset'; Val = 'sea_beacon_isle' },
+    @{ Type = 'node_or_debug'; Needle = '预设_烟雨江南'; Cmd = 'preset'; Val = 'misty_jiangnan' },
     @{ Type = 'tap_grid'; X = 4; Y = 1; Z = 4 },
     @{ Type = 'ui'; Label = '撤销' },
     @{ Type = 'ui'; Label = '重做' },
@@ -274,21 +299,32 @@ try {
         switch ($action.Type) {
             'ui' {
                 if (Invoke-UiClick $action.Label) { $UiClicksOk++ } else { $UiClicksFail++ }
-                Start-Sleep -Milliseconds 1600
+                Start-Sleep -Milliseconds 1500
+            }
+            'timelapse_cycle' {
+                if (Invoke-UiClick '筑境演进') {
+                    $UiClicksOk++
+                    Start-Sleep -Seconds 7
+                } else {
+                    $UiClicksFail++
+                    Invoke-DebugCmd -Cmd 'timelapse' -Val ''
+                    $DebugOps++
+                    Start-Sleep -Seconds 7
+                }
             }
             'node_or_debug' {
-                if (Invoke-NodeClickByContains $action.Needle) {
+                if (Invoke-UiClick $action.Needle) {
                     $UiClicksOk++
                 } else {
                     Invoke-DebugCmd -Cmd $action.Cmd -Val $action.Val
                     $DebugOps++
                 }
-                Start-Sleep -Milliseconds 1800
+                Start-Sleep -Milliseconds 1700
             }
             'tap_grid' {
-                $okLayer = Invoke-NodeClickByContains "L$($action.Y)"
+                $okLayer = Invoke-NodeClickExactOrUnique "L$($action.Y)"
                 Start-Sleep -Milliseconds 600
-                $okCell = if ($okLayer) { Invoke-NodeClickByContains "格网_$($action.X)_$($action.Z)" } else { $false }
+                $okCell = if ($okLayer) { Invoke-NodeClickExactOrUnique "格网_$($action.X)_$($action.Z)" } else { $false }
                 if ($okLayer -and $okCell) {
                     $UiClicksOk += 2
                 } else {
@@ -333,14 +369,25 @@ try {
     }
 }
 
-# 4. Strict verification of logcat errors, key telemetry readbacks, click rate, and screenshots
+# 4. Strict verification of logcat errors, key telemetry readbacks, E2E mesh sync timings, click rate, and screenshots
 $LogLines = if (Test-Path $LogPath) { Get-Content -Path $LogPath } else { @() }
 $ErrorLines = @($LogLines | Where-Object {
-    $_ -match '\sE\s+(IsleCraft|IsleCraft3D|AndroidRuntime)\b' -or
+    $_ -match '\sE\s+(IsleCraft|IsleCraft3D|IsleSoundEngine|AndroidRuntime)\b' -or
     $_ -match 'FATAL EXCEPTION' -or
     $_ -match "ANR in $Package"
 })
-$TelemetryLines = @($LogLines | Where-Object { $_ -match '\sI\s+IsleCraft\b' })
+$TelemetryLines = @($LogLines | Where-Object { $_ -match '\sI\s+(IsleCraft|IsleCraft3D)\b' })
+
+$KotlinMsList = New-Object System.Collections.Generic.List[double]
+$SdkUploadMsList = New-Object System.Collections.Generic.List[double]
+$E2eMsList = New-Object System.Collections.Generic.List[double]
+foreach ($line in $TelemetryLines) {
+    if ($line -match 'event=mesh_sync\b.*kotlin_rebuild_ms=([0-9.]+)\s+sdk_upload_ms=([0-9.]+)\s+e2e_update_ms=([0-9.]+)') {
+        $KotlinMsList.Add([double]$Matches[1])
+        $SdkUploadMsList.Add([double]$Matches[2])
+        $E2eMsList.Add([double]$Matches[3])
+    }
+}
 
 $RequiredEvents = @(
     @{ Name = 'time'; Pattern = 'event=time\b' },
@@ -349,6 +396,12 @@ $RequiredEvents = @(
     @{ Name = 'preset'; Pattern = 'event=preset:' },
     @{ Name = 'grid_tap'; Pattern = 'event=tap\(' },
     @{ Name = 'bridge_delta_2_to_3'; Pattern = 'event=tap\(4,1,4\)->stone\b.*bridges=3\b' },
+    @{ Name = 'evolution_toast'; Pattern = 'event=evolution_toast\b' },
+    @{ Name = 'cutaway'; Pattern = 'event=cutaway\b' },
+    @{ Name = 'timelapse_start'; Pattern = 'event=timelapse_start\b' },
+    @{ Name = 'timelapse_done'; Pattern = 'event=timelapse_done\b' },
+    @{ Name = 'mute'; Pattern = 'event=mute\b' },
+    @{ Name = 'mesh_sync_e2e'; Pattern = 'event=mesh_sync\b.*sdk_upload_ms=' },
     @{ Name = 'cold_restore_azure'; Pattern = 'event=import_json\s+style=azure_isle\b' },
     @{ Name = 'card_baseline_7_of_8'; Pattern = 'status\b.*cards=7/8' },
     @{ Name = 'card_unlock_8_of_8'; Pattern = 'status\b.*cards=8/8' },
@@ -407,8 +460,12 @@ $SummaryLines = @(
     "- **Duration**: **$FinalElapsed s** (target >= $DurationSeconds s)",
     "- **Cold-Start -> Exit -> Relaunch Smoke**: PID1=$SmokePid1 -> stopped='$StoppedPid' -> PID2=$InitialPid (clicks: $SmokeClick1/$SmokeClick2/$SmokeClick3)",
     "- **Soak Process Stability**: Initial PID=$InitialPid, Final PID=$FinalPid, PID restarts=**$PidRestarts**, logcat_exited_early=**$LogExitedEarly**",
-    "- **Target Error Count**: **$($ErrorLines.Count)** (${Bt}E/IsleCraft${Bt}, ${Bt}E/IsleCraft3D${Bt}, ${Bt}AndroidRuntime${Bt}, ${Bt}FATAL EXCEPTION${Bt}, ${Bt}ANR${Bt})",
-    "- **Action Readback Telemetry**: **$($TelemetryLines.Count)** lines (${Bt}I/IsleCraft${Bt}); missing=**$($MissingEvents.Count)** ($($EventCounts -join ', '))",
+    "- **Target Error Count**: **$($ErrorLines.Count)** (${Bt}E/IsleCraft${Bt}, ${Bt}E/IsleCraft3D${Bt}, ${Bt}E/IsleSoundEngine${Bt}, ${Bt}AndroidRuntime${Bt}, ${Bt}FATAL EXCEPTION${Bt}, ${Bt}ANR${Bt})",
+    "- **Action Readback Telemetry**: **$($TelemetryLines.Count)** lines (${Bt}I/IsleCraft${Bt} + ${Bt}I/IsleCraft3D${Bt}); missing=**$($MissingEvents.Count)** ($($EventCounts -join ', '))",
+    "- **Emulator E2E Mesh Sync Telemetry (${Bt}I/IsleCraft3D${Bt})**:",
+    "  - ${Bt}kotlin_rebuild_ms${Bt}: $(Get-StatsLine $KotlinMsList.ToArray())",
+    "  - ${Bt}sdk_upload_ms${Bt} (7-bucket ${Bt}replaceWithMeshModel${Bt}): $(Get-StatsLine $SdkUploadMsList.ToArray())",
+    "  - ${Bt}e2e_update_ms${Bt} (dispatch -> 7-bucket upload): $(Get-StatsLine $E2eMsList.ToArray())",
     "- **Interactions**: Real Spatial UI clicks OK=**$UiClicksOk** / $TotalUiClicks (**${ClickRate}%**, fail=$UiClicksFail), Debug/Grid/Soak-Export ops=**$DebugOps**",
     "- **Memory (${Bt}dumpsys meminfo${Bt})**: Start PSS=$FirstPss KB, End PSS=$LastPss KB, Max PSS=$MaxPss KB, Delta=${PssDelta} KB",
     "- **Screenshots (>=100 KB)**: 00m=$Shot00Ok, 15m=$Shot15Ok, 30m=$Shot30Ok",

@@ -107,6 +107,13 @@ class IsleGrid private constructor(private val cells: ByteArray) {
         return IsleGrid(copy)
     }
 
+    fun upToLayer(maxLayer: Int): IsleGrid {
+        if (maxLayer >= height - 1) return this
+        val copy = cells.copyOf()
+        copy.fill(CellType.EMPTY.code, (maxLayer.coerceAtLeast(0) + 1) * width * depth)
+        return IsleGrid(copy)
+    }
+
     fun countNonEmpty(): Int {
         var c = 0
         for (b in cells) if (b != 0.toByte()) c++
@@ -220,6 +227,8 @@ data class IsleMetrics(
     val totalTriangles: Int,
     val buildTimeMs: Double,
     val activeRules: Set<EvolutionRule>,
+    val waterfallCount: Int = 0,
+    val ruleCounts: Map<EvolutionRule, Int> = emptyMap(),
 )
 
 /**

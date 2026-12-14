@@ -29,7 +29,10 @@ object IsleGrammarEngine {
     private fun isSolidStructure(t: CellType): Boolean =
         t == CellType.STONE || t == CellType.HOUSE || t == CellType.PAVILION
 
-    fun build(grid: IsleGrid): IsleBuildResult {
+    fun build(grid: IsleGrid, maxLayer: Int = IsleSpec.GRID_H - 1): IsleBuildResult =
+        evaluate(grid.upToLayer(maxLayer))
+
+    private fun evaluate(grid: IsleGrid): IsleBuildResult {
         val t0 = System.nanoTime()
         val builders = MaterialBucket.entries.associateWith { BucketMeshBuilder(it) }
         val rock = builders.getValue(MaterialBucket.ROCK)
@@ -40,7 +43,10 @@ object IsleGrammarEngine {
         val foliage = builders.getValue(MaterialBucket.FOLIAGE)
         val glow = builders.getValue(MaterialBucket.GLOW)
 
-        val activeRules = LinkedHashSet<EvolutionRule>()
+        var waterfallCount = 0
+        var embankmentCount = 0
+        var multiStoryCorridorCount = 0
+        var stonePlazaRailCount = 0
         val s = IsleSpec.CELL_SIZE
         val hs = s * 0.5f
 
@@ -120,13 +126,13 @@ object IsleGrammarEngine {
                             emitCliffGarden(grid, x, z, cx, cz, s, rock, foliage)
                         }
                         floatingRockCount++
-                        activeRules.add(EvolutionRule.FLOATING_ROCK_CONE)
                     }
 
                     when (cell) {
                         CellType.WATER -> {
-                            val hadEmbankment = emitWaterCell(grid, x, y, z, cx, cy, cz, s, rock, water, wall, foliage, glow, autoBridgeMap)
-                            if (hadEmbankment) activeRules.add(EvolutionRule.WATER_EMBANKMENT)
+                            val stats = emitWaterCell(grid, x, y, z, cx, cy, cz, s, rock, water, wall, foliage, glow, autoBridgeMap)
+                            if (stats.hadEmbankment) embankmentCount++
+                            waterfallCount += stats.waterfalls
 
                             // Rule 3 (Trigger B): Automatic arch bridge across canal between two banks
                             val bridge = autoBridgeMap[key]
@@ -138,8 +144,6 @@ object IsleGrammarEngine {
                                 )
                                 archBridgeCount++
                                 lanternCount += 2
-                                activeRules.add(EvolutionRule.WATER_ARCH_BRIDGE)
-                                activeRules.add(EvolutionRule.EAVE_LANTERNS)
                             }
                         }
 
@@ -154,8 +158,6 @@ object IsleGrammarEngine {
                                 )
                                 archBridgeCount++
                                 lanternCount += 2
-                                activeRules.add(EvolutionRule.WATER_ARCH_BRIDGE)
-                                activeRules.add(EvolutionRule.EAVE_LANTERNS)
                             } else if (key in cliffPavilionSet) {
                                 // Rule 4: CLIFF_PAVILION — isolated elevated stone terrace blooms into a scenic pavilion!
                                 emitPavilion(
@@ -166,12 +168,10 @@ object IsleGrammarEngine {
                                 evolvedPavilionCount++
                                 lanternCount++
                                 if (y >= 2) highPavilionCount++
-                                activeRules.add(EvolutionRule.CLIFF_PAVILION)
-                                activeRules.add(EvolutionRule.EAVE_LANTERNS)
                             } else {
                                 // Rule 11: COURTYARD_STONE_PLAZA
                                 val hasRail = emitStonePlaza(grid, x, y, z, cx, cy, cz, s, wall, wood)
-                                if (hasRail) activeRules.add(EvolutionRule.COURTYARD_STONE_PLAZA)
+                                if (hasRail) stonePlazaRailCount++
                             }
                         }
 
@@ -185,14 +185,11 @@ object IsleGrammarEngine {
                             evolvedPavilionCount++
                             lanternCount++
                             if (y >= 2) highPavilionCount++
-                            activeRules.add(EvolutionRule.CLIFF_PAVILION)
-                            activeRules.add(EvolutionRule.EAVE_LANTERNS)
 
                             // Rule 5: WATER_PAVILION_STILTS if suspended over water or empty cliff edge
                             if (needsStilts(grid, x, y, z)) {
                                 emitWaterStilts(grid, x, y, z, cx, cy, cz, s, wood)
                                 waterStiltCount++
-                                activeRules.add(EvolutionRule.WATER_PAVILION_STILTS)
                             }
                         }
 
@@ -201,25 +198,11 @@ object IsleGrammarEngine {
                                 grid, x, y, z, cx, cy, cz, s, hs,
                                 wall = wall, roof = roof, wood = wood, glow = glow,
                             )
-                            if (houseStats.connectedRoof) {
-                                connectedRoofCount++
-                                activeRules.add(EvolutionRule.CONNECTED_EAVES_ROOF)
-                            }
-                            if (houseStats.horseHeadGables > 0) {
-                                horseHeadGableCount += houseStats.horseHeadGables
-                                activeRules.add(EvolutionRule.HORSE_HEAD_GABLE)
-                            }
-                            if (houseStats.multiStoryCorridor) {
-                                activeRules.add(EvolutionRule.MULTI_STORY_CORRIDOR)
-                            }
-                            if (houseStats.windows > 0) {
-                                windowCount += houseStats.windows
-                                activeRules.add(EvolutionRule.GLOWING_LATTICE_WINDOWS)
-                            }
-                            if (houseStats.lanterns > 0) {
-                                lanternCount += houseStats.lanterns
-                                activeRules.add(EvolutionRule.EAVE_LANTERNS)
-                            }
+                            if (houseStats.connectedRoof) connectedRoofCount++
+                            if (houseStats.multiStoryCorridor) multiStoryCorridorCount++
+                            horseHeadGableCount += houseStats.horseHeadGables
+                            windowCount += houseStats.windows
+                            lanternCount += houseStats.lanterns
                             if (isAdjacentTo(grid, x, y, z, CellType.WATER) ||
                                 (y > 0 && grid.get(x, y - 1, z) == CellType.WATER)
                             ) {
@@ -229,7 +212,6 @@ object IsleGrammarEngine {
                             if (needsStilts(grid, x, y, z)) {
                                 emitWaterStilts(grid, x, y, z, cx, cy, cz, s, wood)
                                 waterStiltCount++
-                                activeRules.add(EvolutionRule.WATER_PAVILION_STILTS)
                             }
                         }
 
@@ -237,7 +219,6 @@ object IsleGrammarEngine {
                             // Rule 12: SCULPTED_CANOPY_TREE (willow near water / pine on cliff / lush courtyard)
                             val isWillow = emitTreeCell(grid, x, y, z, cx, cy, cz, s, rock, wall, wood, foliage)
                             if (isWillow) willowTreeCount++
-                            activeRules.add(EvolutionRule.SCULPTED_CANOPY_TREE)
                         }
 
                         CellType.EMPTY -> Unit
@@ -255,6 +236,22 @@ object IsleGrammarEngine {
         }
         val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
 
+        val ruleCounts = EvolutionRule.entries.associateWith { rule ->
+            when (rule) {
+                EvolutionRule.FLOATING_ROCK_CONE -> floatingRockCount
+                EvolutionRule.WATER_EMBANKMENT -> embankmentCount
+                EvolutionRule.WATER_ARCH_BRIDGE -> archBridgeCount
+                EvolutionRule.CLIFF_PAVILION -> evolvedPavilionCount
+                EvolutionRule.WATER_PAVILION_STILTS -> waterStiltCount
+                EvolutionRule.CONNECTED_EAVES_ROOF -> connectedRoofCount
+                EvolutionRule.HORSE_HEAD_GABLE -> horseHeadGableCount
+                EvolutionRule.MULTI_STORY_CORRIDOR -> multiStoryCorridorCount
+                EvolutionRule.GLOWING_LATTICE_WINDOWS -> windowCount
+                EvolutionRule.EAVE_LANTERNS -> lanternCount
+                EvolutionRule.COURTYARD_STONE_PLAZA -> stonePlazaRailCount
+                EvolutionRule.SCULPTED_CANOPY_TREE -> treeCount
+            }
+        }
         val metrics = IsleMetrics(
             totalOccupied = totalOccupied,
             stoneCount = stoneCount,
@@ -277,7 +274,9 @@ object IsleGrammarEngine {
             totalVertices = totalVerts,
             totalTriangles = totalTris,
             buildTimeMs = elapsedMs,
-            activeRules = activeRules,
+            activeRules = ruleCounts.filterValues { it > 0 }.keys,
+            waterfallCount = waterfallCount,
+            ruleCounts = ruleCounts,
         )
         return IsleBuildResult(bucketMeshes, metrics)
     }
@@ -521,13 +520,15 @@ object IsleGrammarEngine {
     // =========================================================================
     // Rule 2: WATER_EMBANKMENT (石堤护岸)
     // =========================================================================
+    private data class WaterStats(val hadEmbankment: Boolean, val waterfalls: Int)
+
     private fun emitWaterCell(
         grid: IsleGrid,
         x: Int, y: Int, z: Int,
         cx: Float, cy: Float, cz: Float, s: Float,
         rock: BucketMeshBuilder, water: BucketMeshBuilder, wall: BucketMeshBuilder,
         foliage: BucketMeshBuilder, glow: BucketMeshBuilder, bridges: Map<Int, BridgeSpec>,
-    ): Boolean {
+    ): WaterStats {
         val hs = s * 0.5f
         val basinTop = cy + 0.16f * s
         val waterY = cy + 0.39f * s
@@ -557,6 +558,7 @@ object IsleGrammarEngine {
         var lightDz = 0
         var nearLotusBank = false
         var hadEmbankment = false
+        var waterfalls = 0
         val curbW = 0.11f * s
         val curbTop = cy + 0.45f * s
         for ((dx, dz, tag) in edges) {
@@ -573,6 +575,7 @@ object IsleGrammarEngine {
             if (nb == CellType.WATER) continue
             if (y == 0 && nb == CellType.EMPTY) {
                 emitWaterfall(cx, cz, waterY, s, dx, dz, hash01(x, y, z, 101 + dx + 2 * dz), water, wall)
+                waterfalls++
                 continue
             }
             hadEmbankment = true
@@ -634,7 +637,7 @@ object IsleGrammarEngine {
                     sides = 5, uTop = 0.90f, uBot = 0.90f, angleOffset = seed)
             }
         }
-        return hadEmbankment
+        return WaterStats(hadEmbankment, waterfalls)
     }
 
     private fun emitLotusPad(foliage: BucketMeshBuilder, center: Vec3, r: Float, angle: Float, u: Float) {

@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonSyntaxException
 import java.io.File
 import java.util.Locale
+import java.util.zip.CRC32
 
 /**
  * Versioned blueprint metadata & sparse voxel serialization for .isle.json,
@@ -35,7 +36,55 @@ private data class CellDto(
     val type: String?,
 )
 
+data class ExportBoundingBoxMm(val widthMm: Float, val depthMm: Float, val heightMm: Float)
+
+data class BucketTriangleStat(val bucket: MaterialBucket, val vertexCount: Int, val triangleCount: Int)
+
+data class ExportHealthReport(
+    val vertexCount: Int,
+    val triangleCount: Int,
+    val boundsMm: ExportBoundingBoxMm,
+    val bucketStats: List<BucketTriangleStat>,
+    val nonEmptyBucketCount: Int,
+    val blueprintCode: String,
+    val byteCount: Int,
+    val summaryZh: String,
+)
+
 object IsleExporter {
+    private const val STL_SCALE_MM = 220f
+
+    fun computeBlueprintCode(blueprint: IsleBlueprint): String {
+        val canonical = buildString {
+            append("${blueprint.style.id}|${blueprint.timeOfDay.id}")
+            // nonEmptyCells traverses y, z, x regardless of placement order.
+            for ((x, y, z, type) in blueprint.grid.nonEmptyCells()) append("|$x,$y,$z:${type.id}")
+        }
+        val crc = CRC32().apply { update(canonical.toByteArray(Charsets.UTF_8)) }
+        return String.format(Locale.ROOT, "ISLE-%08X", crc.value)
+    }
+
+    fun inspectExport(result: IsleBuildResult, blueprint: IsleBlueprint, byteCount: Int): ExportHealthReport {
+        val min = FloatArray(3) { Float.POSITIVE_INFINITY }
+        val max = FloatArray(3) { Float.NEGATIVE_INFINITY }
+        val stats = MaterialBucket.entries.map { bucket ->
+            val mesh = result.bucket(bucket)
+            for (i in mesh.positions.indices) {
+                val axis = i % 3
+                min[axis] = minOf(min[axis], mesh.positions[i])
+                max[axis] = maxOf(max[axis], mesh.positions[i])
+            }
+            BucketTriangleStat(bucket, mesh.vertexCount, mesh.triangleCount)
+        }
+        fun span(axis: Int) = (max[axis] - min[axis]).coerceAtLeast(0f) * STL_SCALE_MM
+        val bounds = ExportBoundingBoxMm(span(0), span(2), span(1))
+        val vertices = stats.sumOf { it.vertexCount }
+        val triangles = stats.sumOf { it.triangleCount }
+        val used = stats.count { it.triangleCount > 0 }
+        val summary = String.format(Locale.ROOT, "%d 顶点 · %d 面 · %.1f×%.1f×%.1f mm · %d 材质 · %d B",
+            vertices, triangles, bounds.widthMm, bounds.depthMm, bounds.heightMm, used, byteCount)
+        return ExportHealthReport(vertices, triangles, bounds, stats, used, computeBlueprintCode(blueprint), byteCount, summary)
+    }
 
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
@@ -176,7 +225,7 @@ object IsleExporter {
         val sb = StringBuilder(96 * 1024)
         sb.append("solid ").append(cleanName).append('\n')
 
-        val scaleMm = 220f // ~150mm width across 10 cells
+        val scaleMm = STL_SCALE_MM // ~150mm width across 10 cells
         for (bucket in MaterialBucket.entries) {
             val mesh = result.bucket(bucket)
             if (mesh.isEmpty) continue

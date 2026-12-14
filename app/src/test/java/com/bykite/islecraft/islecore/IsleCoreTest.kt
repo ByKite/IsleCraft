@@ -7,6 +7,204 @@ import kotlin.math.sqrt
 
 class IsleCoreTest {
 
+    private val blank by lazy { IsleGrammarEngine.build(IsleGrid.empty()).metrics }
+
+    @Test fun `rule telemetry contains exactly the active positive counts`() {
+        for (grid in IslePresets.all.map { it.grid } + IsleGrid.empty()) {
+            val m = IsleGrammarEngine.build(grid).metrics
+            assertEquals(EvolutionRule.entries.toSet(), m.ruleCounts.keys)
+            assertTrue(m.ruleCounts.values.all { it >= 0 })
+            assertEquals(m.activeRules, m.ruleCounts.filterValues { it > 0 }.keys)
+            assertEquals(m.treeCount, m.ruleCounts.getValue(EvolutionRule.SCULPTED_CANOPY_TREE))
+            assertEquals(m.archBridgeCount, m.ruleCounts.getValue(EvolutionRule.WATER_ARCH_BRIDGE))
+        }
+    }
+
+    @Test fun `falls count exposed edges while banks count protected cells`() {
+        val water = IsleGrid.empty().withCell(0, 0, 0, CellType.WATER)
+        assertEquals(4, IsleGrammarEngine.build(water).metrics.waterfallCount)
+        val m = IsleGrammarEngine.build(water.withCell(1, 0, 0, CellType.STONE)).metrics
+        assertEquals(3, m.waterfallCount)
+        assertEquals(1, m.ruleCounts.getValue(EvolutionRule.WATER_EMBANKMENT))
+    }
+
+    @Test fun `layer limits clamp without mutating the source`() {
+        val base = IsleGrid.empty().withCell(9, 0, 9, CellType.TREE)
+        val full = base.withCell(0, 5, 0, CellType.HOUSE)
+        assertEquals(base, full.upToLayer(Int.MIN_VALUE))
+        assertSame(full, full.upToLayer(5))
+        assertSame(full, full.upToLayer(Int.MAX_VALUE))
+        assertEquals(2, full.countNonEmpty())
+    }
+
+    @Test fun `section recomputes adjacency before generating geometry`() {
+        val base = IsleGrid.empty().withCell(4, 0, 4, CellType.WATER)
+        val full = base.withCell(4, 1, 4, CellType.STONE)
+        assertEquals(1, IsleGrammarEngine.build(full).metrics.archBridgeCount)
+        val section = IsleGrammarEngine.build(full, 0)
+        val expected = IsleGrammarEngine.build(base)
+        assertEquals(0, section.metrics.archBridgeCount)
+        for (b in MaterialBucket.entries) assertArrayEquals(expected.bucket(b).positions, section.bucket(b).positions, 0f)
+    }
+
+    @Test fun `unlock takes priority and deduplicates by card id`() {
+        val card = PoeticCards.all.first()
+        val status = PoeticCardStatus(card, true, 1f, "")
+        val after = blank.copy(archBridgeCount = 1)
+        val diff = IsleEvolutionDiff.diff(blank, after, afterCards = listOf(status, status))
+        assertEquals(listOf(card), diff.newlyUnlockedCards)
+        assertTrue(diff.primaryToast!!.isCardUnlock)
+        assertEquals(SoundCue.CARD_UNLOCK_CHORD, diff.primaryCue)
+        assertEquals(SoundCue.BRIDGE_CHORD, IsleEvolutionDiff.diff(blank, after, listOf(status), listOf(status)).primaryCue)
+    }
+
+    @Test fun `positive increments are ordered even for previously active rules`() {
+        val before = blank.copy(archBridgeCount = 1, activeRules = setOf(EvolutionRule.WATER_ARCH_BRIDGE))
+        val after = before.copy(archBridgeCount = 2, evolvedPavilionCount = 1, waterfallCount = 3,
+            connectedRoofCount = 2, horseHeadGableCount = 1, willowTreeCount = 1, waterStiltCount = 1,
+            activeRules = before.activeRules + EvolutionRule.CLIFF_PAVILION)
+        val diff = IsleEvolutionDiff.diff(before, after)
+        assertEquals("「遇水成桥 · 石拱已成」", diff.primaryToast!!.headlineZh)
+        assertEquals(listOf("遇水成桥 +1", "临崖起亭 +1", "悬崖垂瀑 +3", "连屋生檐 +2", "马头墙 +1", "水畔垂柳 +1", "水榭吊脚 +1"),
+            diff.toasts.map { it.badgeZh })
+        assertEquals(setOf(EvolutionRule.CLIFF_PAVILION), diff.newlyActivatedRules)
+    }
+
+    @Test fun `losses use brush fallback cues`() {
+        for ((brush, cue) in mapOf(CellType.EMPTY to SoundCue.ERASE_SOFT, CellType.WATER to SoundCue.WATER_DROP,
+            CellType.PAVILION to SoundCue.PAVILION_CHIME, CellType.HOUSE to SoundCue.STONE_TAP)) {
+            val d = IsleEvolutionDiff.diff(blank.copy(waterfallCount = 1), blank, placedCell = brush)
+            assertNull(d.primaryToast)
+            assertEquals(cue, d.primaryCue)
+        }
+    }
+
+    @Test fun `lone water creates a waterfall event outside the twelve rules`() {
+        val m = IsleGrammarEngine.build(IsleGrid.empty().withCell(1, 0, 1, CellType.WATER)).metrics
+        val d = IsleEvolutionDiff.diff(blank, m, placedCell = CellType.WATER)
+        assertEquals(SoundCue.WATERFALL_SPLASH, d.primaryCue)
+        assertNull(d.primaryToast!!.rule)
+    }
+
+    @Test fun `empty and sparse timelapses omit empty stages`() {
+        assertTrue(IsleTimelapse.buildFrames(IsleGrid.empty()).isEmpty())
+        val g = IsleGrid.empty().withCell(3, 3, 3, CellType.HOUSE).withCell(1, 5, 1, CellType.PAVILION)
+        val frames = IsleTimelapse.buildFrames(g)
+        assertEquals(listOf(3, 5), frames.map { it.maxLayer })
+        assertEquals(g, frames.last().grid)
+    }
+
+    @Test fun `water and stone alone do not duplicate L0`() {
+        val g = IsleGrid.empty().withCell(1, 0, 0, CellType.WATER).withCell(2, 0, 0, CellType.STONE)
+        assertEquals("浮岩水道", IsleTimelapse.buildFrames(g).single().stageTitleZh)
+    }
+
+    @Test fun `all seven growth stages preserve previous placements`() {
+        var g = IsleGrid.empty().withCell(0, 0, 0, CellType.STONE)
+        for (y in 0..5) g = g.withCell(2, y, 2, CellType.HOUSE)
+        val frames = IsleTimelapse.buildFrames(g)
+        assertEquals(listOf(0, 0, 1, 2, 3, 4, 5), frames.map { it.maxLayer })
+        frames.forEachIndexed { index, frame ->
+            assertEquals(index, frame.stepIndex)
+            assertEquals(7, frame.totalSteps)
+            assertEquals(index + 1, frame.grid.countNonEmpty())
+            assertTrue(g.nonEmptyCells().containsAll(frame.grid.nonEmptyCells()))
+        }
+        assertEquals(g, frames.last().grid)
+    }
+
+    private fun blueprintFor(grid: IsleGrid) = IsleBlueprint(name = "test", style = IsleStyle.JIANGNAN,
+        timeOfDay = TimeOfDay.DAY, grid = grid)
+
+    @Test fun `blueprint identity excludes name and insertion order`() {
+        val g = IsleGrid.empty().withCell(2, 1, 0, CellType.HOUSE).withCell(3, 0, 0, CellType.WATER)
+        val bp = blueprintFor(g)
+        val code = IsleExporter.computeBlueprintCode(bp)
+        assertTrue(code.matches(Regex("ISLE-[0-9A-F]{8}")))
+        assertEquals(code, IsleExporter.computeBlueprintCode(bp.copy(name = "renamed", grid = IsleGrid.fromPlacements(g.nonEmptyCells().reversed()))))
+        for (other in listOf(bp.copy(style = IsleStyle.AZURE_ISLE), bp.copy(timeOfDay = TimeOfDay.NIGHT), bp.copy(grid = g.upToLayer(0)))) {
+            assertNotEquals(code, IsleExporter.computeBlueprintCode(other))
+        }
+    }
+
+    @Test fun `empty report has seven zero buckets and finite bounds`() {
+        val g = IsleGrid.empty()
+        val report = IsleExporter.inspectExport(IsleGrammarEngine.build(g), blueprintFor(g), 73)
+        assertEquals(ExportBoundingBoxMm(0f, 0f, 0f), report.boundsMm)
+        assertEquals(7, report.bucketStats.size)
+        assertEquals(0, report.nonEmptyBucketCount)
+        assertEquals(73, report.byteCount)
+    }
+
+    @Test fun `STL bounds use X Z Y order and include negative coordinates`() {
+        val builder = BucketMeshBuilder(MaterialBucket.ROCK)
+        builder.addBox(-1f, -2f, -3f, 1f, 2f, 3f)
+        val result = IsleBuildResult(mapOf(MaterialBucket.ROCK to builder.build()), blank)
+        val report = IsleExporter.inspectExport(result, blueprintFor(IsleGrid.empty()), 1024)
+        assertEquals(ExportBoundingBoxMm(440f, 1320f, 880f), report.boundsMm)
+        assertEquals(24, report.vertexCount)
+        assertEquals(12, report.triangleCount)
+        assertEquals(1, report.nonEmptyBucketCount)
+        assertTrue(report.summaryZh.contains("mm"))
+    }
+
+    @Test fun `all ten sounds are finite distinct and smoothly gated`() {
+        val fingerprints = mutableSetOf<Int>()
+        for (cue in SoundCue.entries) {
+            val samples = PentatonicSynth.synthesizeFloat(cue)
+            assertTrue(samples.all { it.isFinite() })
+            assertTrue(PentatonicSynth.peakAbs(samples) in 0.08f..0.92f)
+            assertTrue((samples.take(8) + samples.takeLast(8)).all { abs(it) < 0.005f })
+            fingerprints.add(samples.contentHashCode())
+        }
+        assertEquals(10, fingerprints.size)
+    }
+
+    @Test fun `PCM remains repeatable with headroom at 48 kHz`() {
+        for (cue in SoundCue.entries) {
+            val samples = PentatonicSynth.synthesizePcm16(cue, 48000)
+            assertTrue(samples.maxOf { abs(it.toInt()) } in 2600..30146)
+            assertArrayEquals(samples, PentatonicSynth.synthesizePcm16(cue, 48000))
+        }
+    }
+
+    private fun checkAmbient(mesh: BucketMeshData) {
+        assertTrue(mesh.triangleCount in 1..399)
+        fun vector(data: FloatArray, i: Int) = Vec3(data[i*3], data[i*3+1], data[i*3+2])
+        for (v in 0 until mesh.vertexCount) assertEquals(1f, vector(mesh.normals, v).length(), 1e-5f)
+        for (i in mesh.triangleIndices.indices step 3) {
+            val a = vector(mesh.positions, mesh.triangleIndices[i])
+            val b = vector(mesh.positions, mesh.triangleIndices[i+1])
+            val c = vector(mesh.positions, mesh.triangleIndices[i+2])
+            assertTrue((b - a).cross(c - a).length() > 1e-9f)
+        }
+    }
+
+    @Test fun `beacon covers twelve cell edges`() {
+        val mesh = IsleAmbientMeshes.buildCursorBeaconMesh(1f)
+        checkAmbient(mesh)
+        assertEquals(144, mesh.triangleCount)
+        assertEquals(1.04f, mesh.positions.max(), 1e-5f)
+    }
+
+    @Test fun `cloud strips stay outside the base`() {
+        val mesh = IsleAmbientMeshes.buildCloudRingMesh()
+        checkAmbient(mesh)
+        for ((x, y, z) in mesh.positions.toList().chunked(3)) {
+            assertTrue(sqrt(x*x + z*z) in 0.42f..0.49f)
+            assertTrue(y in -0.17f..-0.09f)
+            assertTrue(abs(x) > 0.34f || abs(z) > 0.34f)
+        }
+    }
+
+    @Test fun `five sky lanterns occupy separate height bands`() {
+        val mesh = IsleAmbientMeshes.buildSkyLanternsMesh()
+        checkAmbient(mesh)
+        val heights = mesh.positions.toList().chunked(3).map { it[1] }
+        assertTrue(heights.all { it in 0.28f..0.50f })
+        assertEquals(5, heights.map { ((it - 0.28f) / (0.65f * IsleSpec.CELL_SIZE)).toInt() }.distinct().size)
+    }
+
     @Test
     fun `01 grid bounds immutability and counting`() {
         val empty = IsleGrid.empty()

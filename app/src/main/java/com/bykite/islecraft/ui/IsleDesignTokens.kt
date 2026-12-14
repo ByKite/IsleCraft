@@ -95,6 +95,7 @@ fun GardenChip(
     accent: Color = GardenPalette.jade,
     accentFill: Color = GardenPalette.jadeDeep,
     enabled: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val bg = when {
@@ -118,10 +119,10 @@ fun GardenChip(
             .background(bg)
             .border(1.dp, stroke, PillShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        GardenText(label, color = fg, size = 14.sp, bold = active)
+        GardenText(label, color = fg, size = if (compact) 13.sp else 14.sp, bold = active)
     }
 }
 

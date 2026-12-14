@@ -1,28 +1,71 @@
 package com.bykite.islecraft
 
+import android.app.Activity
 import android.app.Application
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.bykite.islecraft.audio.IsleSoundEngine
 import com.bykite.islecraft.islecore.CellType
 import com.bykite.islecraft.islecore.IslePresets
 import com.bykite.islecraft.islecore.IsleStyle
 import com.bykite.islecraft.islecore.TimeOfDay
 import com.pico.spatial.ui.foundation.dsl.launch
+import java.util.Locale
 
 class IsleCraftApplication : Application() {
+    private var startedActivities = 0
+
     override fun onCreate() {
         super.onCreate()
         Log.i("IsleCraft", "IsleCraftApplication onCreate: booting PICO Spatial app")
+        registerActivityLifecycleCallbacks(
+            object : ActivityLifecycleCallbacks {
+                override fun onActivityStarted(activity: Activity) {
+                    startedActivities++
+                }
+
+                override fun onActivityStopped(activity: Activity) {
+                    startedActivities = (startedActivities - 1).coerceAtLeast(0)
+                    if (startedActivities == 0) {
+                        IsleCraftStore.stopTimelapseIfRunning()
+                        IsleSoundEngine.release()
+                    }
+                }
+
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+                override fun onActivityResumed(activity: Activity) {}
+                override fun onActivityPaused(activity: Activity) {}
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+                override fun onActivityDestroyed(activity: Activity) {}
+            },
+        )
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             registerDebugCommandReceiver()
         }
         launch(::mainApp)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            IsleCraftStore.stopTimelapseIfRunning()
+            IsleSoundEngine.release()
+        }
+    }
+
+    override fun onTerminate() {
+        IsleCraftStore.stopTimelapseIfRunning()
+        IsleSoundEngine.release()
+        super.onTerminate()
     }
 
     private fun registerDebugCommandReceiver() {
@@ -39,6 +82,23 @@ class IsleCraftApplication : Application() {
                         "camera" -> DioramaCameraPreset.entries.firstOrNull { it.id == value }?.let(IsleCraftStore::setCameraPreset)
                         "brush" -> IsleCraftStore.setBrush(CellType.fromId(value))
                         "layer" -> IsleCraftStore.setLayer(intent.getIntExtra("y", 0))
+                        "cutaway" -> when (value) {
+                            "on", "true", "1" -> IsleCraftStore.toggleCutaway(true)
+                            "off", "false", "0" -> IsleCraftStore.toggleCutaway(false)
+                            else -> IsleCraftStore.toggleCutaway()
+                        }
+                        "timelapse" -> IsleCraftStore.startOrStopTimelapse()
+                        "mute" -> when (value) {
+                            "on", "true", "1" -> IsleCraftStore.toggleMute(true)
+                            "off", "false", "0" -> IsleCraftStore.toggleMute(false)
+                            else -> IsleCraftStore.toggleMute()
+                        }
+                        "tap_mode" -> IsleCraftStore.toggleCenterTapMode()
+                        "center_tap" -> {
+                            val x = intent.getIntExtra("x", 4)
+                            val z = intent.getIntExtra("z", 4)
+                            IsleCraftStore.onSpatialIslandTap(x, z)
+                        }
                         "tap" -> {
                             val x = intent.getIntExtra("x", 0)
                             val y = intent.getIntExtra("y", IsleCraftStore.uiState.value.selectedLayer)
@@ -72,9 +132,15 @@ class IsleCraftApplication : Application() {
                             val m = s.buildResult.metrics
                             Log.i(
                                 "IsleCraft",
-                                "status island=${s.islandName} style=${s.style.id} time=${s.timeOfDay.id} " +
-                                    "cells=${m.totalOccupied} bridges=${m.archBridgeCount} pavilions=${m.evolvedPavilionCount} " +
-                                    "lanterns=${m.lanternCount} tris=${m.totalTriangles} cards=${s.cardStatuses.count { it.completed }}/8",
+                                String.format(
+                                    Locale.US,
+                                    "status island=%s style=%s time=%s cells=%d bridges=%d pavilions=%d falls=%d lanterns=%d rules=%d/12 tris=%d cards=%d/8 cutaway=%b muted=%b sdkUploadMs=%.2f e2eMs=%.2f",
+                                    s.islandName, s.style.id, s.timeOfDay.id,
+                                    m.totalOccupied, m.archBridgeCount, m.evolvedPavilionCount,
+                                    m.waterfallCount, m.lanternCount, m.activeRules.size,
+                                    m.totalTriangles, s.cardStatuses.count { it.completed },
+                                    s.cutawayEnabled, s.soundMuted, s.lastSdkUploadMs, s.lastE2eUpdateMs,
+                                ),
                             )
                         }
                     }
