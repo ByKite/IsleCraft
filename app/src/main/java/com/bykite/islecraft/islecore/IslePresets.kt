@@ -297,6 +297,34 @@ object IslePresets {
         ),
     )
 
+    /**
+     * Preset 5 (Starter Sandbox): 素岩初境 (Minimalist 0/8 poetic card starter rock terrace)
+     * Gives creators a clean floating cliff with a small spring pond & lone willow to craft from scratch.
+     */
+    val STARTER_ISLE = IslePreset(
+        id = "starter_isle",
+        titleZh = "素岩初境",
+        subtitleZh = "净岩素池 · 零印章白板 · 自由起境",
+        recommendedStyle = IsleStyle.JIANGNAN,
+        recommendedTime = TimeOfDay.DAY,
+        grid = parseLayers(
+            mapOf(
+                0 to listOf(
+                    "..........",
+                    "..........",
+                    "..........",
+                    "...SST....",
+                    "...SWWS...",
+                    "...SSSS...",
+                    "..........",
+                    "..........",
+                    "..........",
+                    "..........",
+                ),
+            ),
+        ),
+    )
+
     val all: List<IslePreset> = listOf(
         MISTY_JIANGNAN,
         CLOUD_PAVILIONS,
@@ -304,5 +332,7 @@ object IslePresets {
         SEA_BEACON_ISLE,
     )
 
-    fun byId(id: String): IslePreset = all.firstOrNull { it.id == id } ?: MISTY_JIANGNAN
+    val galleryPresets: List<IslePreset> = all + STARTER_ISLE
+
+    fun byId(id: String): IslePreset = galleryPresets.firstOrNull { it.id == id } ?: MISTY_JIANGNAN
 }

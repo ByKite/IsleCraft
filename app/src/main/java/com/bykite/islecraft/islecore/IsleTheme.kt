@@ -56,6 +56,9 @@ data class AtmosphereLights(
     val ambientTint: Rgb,
     val glowEmissiveScale: Float,
     val nonGlowEmissiveFloor: Float,
+    val envLightScale: Float = 1.25f,
+    val fillColor: Rgb = Rgb(0.86f, 0.93f, 1.00f),
+    val fillIntensity: Float = 1.10f,
 )
 
 data class ResolvedTheme(
@@ -115,47 +118,56 @@ object IsleThemeResolver {
     private fun lightsFor(time: TimeOfDay): AtmosphereLights = when (time) {
         TimeOfDay.DAY -> AtmosphereLights(
             keyColor = Rgb(1.00f, 0.97f, 0.90f),
-            keyIntensity = 1.48f,
-            keyPitchDeg = -46f,
-            keyYawDeg = 34f,
-            rimColor = Rgb(0.62f, 0.86f, 1.00f),
-            rimIntensity = 0.95f,
+            keyIntensity = 2.45f,
+            keyPitchDeg = -44f,
+            keyYawDeg = 36f,
+            rimColor = Rgb(0.72f, 0.90f, 1.00f),
+            rimIntensity = 1.15f,
             villageGlowColor = Rgb(1.00f, 0.88f, 0.68f),
-            villageGlowIntensity = 0.35f,
-            villageGlowRadius = 1.6f,
+            villageGlowIntensity = 0.28f,
+            villageGlowRadius = 1.45f,
             ambientTint = Rgb(1.00f, 1.00f, 0.99f),
-            glowEmissiveScale = 0.24f,
-            nonGlowEmissiveFloor = 0.17f,
+            glowEmissiveScale = 0.06f,
+            nonGlowEmissiveFloor = 0.08f,
+            envLightScale = 1.38f,
+            fillColor = Rgb(0.86f, 0.93f, 1.00f),
+            fillIntensity = 1.18f,
         )
 
         TimeOfDay.DUSK -> AtmosphereLights(
             keyColor = Rgb(1.00f, 0.66f, 0.36f),
-            keyIntensity = 1.32f,
-            keyPitchDeg = -24f,
+            keyIntensity = 2.05f,
+            keyPitchDeg = -22f,
             keyYawDeg = 58f,
-            rimColor = Rgb(0.48f, 0.50f, 0.88f),
-            rimIntensity = 0.88f,
+            rimColor = Rgb(0.52f, 0.54f, 0.92f),
+            rimIntensity = 1.05f,
             villageGlowColor = Rgb(1.00f, 0.62f, 0.22f),
-            villageGlowIntensity = 1.45f,
-            villageGlowRadius = 1.9f,
-            ambientTint = Rgb(0.96f, 0.85f, 0.78f),
-            glowEmissiveScale = 0.88f,
-            nonGlowEmissiveFloor = 0.12f,
+            villageGlowIntensity = 1.55f,
+            villageGlowRadius = 1.55f,
+            ambientTint = Rgb(0.98f, 0.88f, 0.80f),
+            glowEmissiveScale = 0.92f,
+            nonGlowEmissiveFloor = 0.06f,
+            envLightScale = 0.92f,
+            fillColor = Rgb(0.58f, 0.62f, 0.92f),
+            fillIntensity = 0.86f,
         )
 
         TimeOfDay.NIGHT -> AtmosphereLights(
-            keyColor = Rgb(0.46f, 0.64f, 0.96f),
-            keyIntensity = 0.78f,
+            keyColor = Rgb(0.46f, 0.64f, 0.98f),
+            keyIntensity = 0.84f,
             keyPitchDeg = -52f,
             keyYawDeg = -36f,
-            rimColor = Rgb(0.30f, 0.48f, 0.84f),
-            rimIntensity = 0.72f,
-            villageGlowColor = Rgb(1.00f, 0.70f, 0.28f),
-            villageGlowIntensity = 2.65f,
-            villageGlowRadius = 2.4f,
-            ambientTint = Rgb(0.62f, 0.70f, 0.86f),
-            glowEmissiveScale = 1.65f,
-            nonGlowEmissiveFloor = 0.10f,
+            rimColor = Rgb(0.34f, 0.54f, 0.92f),
+            rimIntensity = 0.88f,
+            villageGlowColor = Rgb(1.00f, 0.68f, 0.26f),
+            villageGlowIntensity = 2.75f,
+            villageGlowRadius = 1.35f,
+            ambientTint = Rgb(0.64f, 0.72f, 0.88f),
+            glowEmissiveScale = 1.95f,
+            nonGlowEmissiveFloor = 0.04f,
+            envLightScale = 0.44f,
+            fillColor = Rgb(0.36f, 0.52f, 0.88f),
+            fillIntensity = 0.58f,
         )
     }
 
@@ -173,14 +185,14 @@ object IsleThemeResolver {
                 stop1 = Rgb.hex(0x27A8A3), // luminous emerald Jiangnan canal
                 stop2 = Rgb.hex(0x1C7E84), // deep emerald pool
                 stop3 = Rgb.hex(0xD2F7F2), // ripple foam highlight
-                roughness = 0.12f, metallic = 0.16f, opacity = 0.92f,
+                roughness = 0.10f, metallic = 0.14f, opacity = 0.78f,
             ),
             MaterialBucket.WALL to BucketPalette(
-                stop0 = Rgb.hex(0xF5F1E8), // warm ivory whitewash plaster (粉墙)
-                stop1 = Rgb.hex(0xE2DDD2), // weathered plaster trim
-                stop2 = Rgb.hex(0x9AA5AE), // carved Jiangnan bluestone (青石板)
-                stop3 = Rgb.hex(0x6F7B86), // stone embankment & bridge voussoirs
-                roughness = 0.78f, metallic = 0.03f,
+                stop0 = Rgb.hex(0xFAF7F0), // crisp ivory whitewash plaster (粉墙)
+                stop1 = Rgb.hex(0xEAE4D9), // weathered plaster trim & arch voussoirs
+                stop2 = Rgb.hex(0x9FAAB4), // carved Jiangnan bluestone (青石板)
+                stop3 = Rgb.hex(0x74818C), // stone embankment & masonry courses
+                roughness = 0.76f, metallic = 0.02f,
             ),
             MaterialBucket.ROOF to BucketPalette(
                 stop0 = Rgb.hex(0x2F3B4A), // ink-blue slate tiles (黛瓦)
@@ -225,7 +237,7 @@ object IsleThemeResolver {
                 stop1 = Rgb.hex(0x36727E),
                 stop2 = Rgb.hex(0x245160),
                 stop3 = Rgb.hex(0xD8D7C8),
-                roughness = 0.16f, metallic = 0.16f, opacity = 0.92f,
+                roughness = 0.14f, metallic = 0.14f, opacity = 0.80f,
             ),
             MaterialBucket.WALL to BucketPalette(
                 stop0 = Rgb.hex(0xF2E3CA), // warm sandstone plaster
@@ -277,7 +289,7 @@ object IsleThemeResolver {
                 stop1 = Rgb.hex(0x1CB0D4), // Aegean sea blue
                 stop2 = Rgb.hex(0x147FB0),
                 stop3 = Rgb.hex(0xD8FAFF), // white surf glint
-                roughness = 0.12f, metallic = 0.20f, opacity = 0.90f,
+                roughness = 0.10f, metallic = 0.18f, opacity = 0.76f,
             ),
             MaterialBucket.WALL to BucketPalette(
                 stop0 = Rgb.hex(0xFAFBFD), // crisp sea-salt whitewash

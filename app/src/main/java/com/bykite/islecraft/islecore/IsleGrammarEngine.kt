@@ -29,10 +29,24 @@ object IsleGrammarEngine {
     private fun isSolidStructure(t: CellType): Boolean =
         t == CellType.STONE || t == CellType.HOUSE || t == CellType.PAVILION
 
-    fun build(grid: IsleGrid, maxLayer: Int = IsleSpec.GRID_H - 1): IsleBuildResult =
-        evaluate(grid.upToLayer(maxLayer))
+    fun build(
+        grid: IsleGrid,
+        maxLayer: Int = IsleSpec.GRID_H - 1,
+        preserveUpperAdjacency: Boolean = false,
+        extensions: List<IsleRuleExtension> = IsleRuleRegistry.all(),
+    ): IsleBuildResult = evaluate(
+        grid = grid.upToLayer(maxLayer),
+        fullGrid = if (preserveUpperAdjacency && maxLayer < grid.height - 1) grid else null,
+        maxCutLayer = if (preserveUpperAdjacency && maxLayer < grid.height - 1) maxLayer else -1,
+        extensions = extensions,
+    )
 
-    private fun evaluate(grid: IsleGrid): IsleBuildResult {
+    private fun evaluate(
+        grid: IsleGrid,
+        fullGrid: IsleGrid? = null,
+        maxCutLayer: Int = -1,
+        extensions: List<IsleRuleExtension> = emptyList(),
+    ): IsleBuildResult {
         val t0 = System.nanoTime()
         val builders = MaterialBucket.entries.associateWith { BucketMeshBuilder(it) }
         val rock = builders.getValue(MaterialBucket.ROCK)
@@ -42,6 +56,9 @@ object IsleGrammarEngine {
         val wood = builders.getValue(MaterialBucket.WOOD)
         val foliage = builders.getValue(MaterialBucket.FOLIAGE)
         val glow = builders.getValue(MaterialBucket.GLOW)
+
+        val hasVillage = grid.countOf(CellType.HOUSE) >= 3
+        var boatSpawned = false
 
         var waterfallCount = 0
         var embankmentCount = 0
@@ -130,9 +147,18 @@ object IsleGrammarEngine {
 
                     when (cell) {
                         CellType.WATER -> {
-                            val stats = emitWaterCell(grid, x, y, z, cx, cy, cz, s, rock, water, wall, foliage, glow, autoBridgeMap)
+                            val stats = emitWaterCell(
+                                grid, x, y, z, cx, cy, cz, s,
+                                rock, water, wall, wood, roof, foliage, glow,
+                                autoBridgeMap,
+                                allowBoat = hasVillage && !boatSpawned && y == 0,
+                            )
                             if (stats.hadEmbankment) embankmentCount++
                             waterfallCount += stats.waterfalls
+                            if (stats.spawnedBoat) {
+                                boatSpawned = true
+                                lanternCount++
+                            }
 
                             // Rule 3 (Trigger B): Automatic arch bridge across canal between two banks
                             val bridge = autoBridgeMap[key]
@@ -194,9 +220,12 @@ object IsleGrammarEngine {
                         }
 
                         CellType.HOUSE -> {
+                            val cutawayOpenTop = fullGrid != null && y == maxCutLayer &&
+                                (fullGrid.get(x, y + 1, z) == CellType.HOUSE || fullGrid.get(x, y + 1, z) == CellType.PAVILION)
                             val houseStats = emitHouseCell(
                                 grid, x, y, z, cx, cy, cz, s, hs,
                                 wall = wall, roof = roof, wood = wood, glow = glow,
+                                cutawayOpenTop = cutawayOpenTop,
                             )
                             if (houseStats.connectedRoof) connectedRoofCount++
                             if (houseStats.multiStoryCorridor) multiStoryCorridorCount++
@@ -225,6 +254,19 @@ object IsleGrammarEngine {
                     }
                 }
             }
+        }
+
+        // Evaluate optional pluggable architecture grammar extensions
+        val extensionCounts = if (extensions.isEmpty()) {
+            emptyMap()
+        } else {
+            val ctx = RuleEvalContext(grid = grid, cellSize = s, builders = builders)
+            val map = LinkedHashMap<String, Int>(extensions.size)
+            for (ext in extensions) {
+                val triggered = ext.apply(ctx).coerceAtLeast(0)
+                if (triggered > 0) map[ext.spec.id] = triggered
+            }
+            map
         }
 
         val bucketMeshes = builders.mapValues { it.value.build() }
@@ -277,6 +319,7 @@ object IsleGrammarEngine {
             activeRules = ruleCounts.filterValues { it > 0 }.keys,
             waterfallCount = waterfallCount,
             ruleCounts = ruleCounts,
+            extensionRuleCounts = extensionCounts,
         )
         return IsleBuildResult(bucketMeshes, metrics)
     }
@@ -436,6 +479,7 @@ object IsleGrammarEngine {
             hx1 = 0.52f * s, hz1 = 0.52f * s,
             u = 0.14f, topU = 0.12f,
             capTop = false, capBottom = false,
+            sweepU = true,
         )
 
         // Mid cliff stratum fused organically toward center
@@ -457,6 +501,7 @@ object IsleGrammarEngine {
             u = 0.38f,
             capTop = false, capBottom = true,
             dxTop = -pullX * 0.45f, dzTop = -pullZ * 0.45f,
+            sweepU = true,
         )
 
         // Sculpted mountain roots & main central spire (only core + accented rim stalactites taper sharply)
@@ -468,8 +513,10 @@ object IsleGrammarEngine {
                 else -> (1.28f + h2 * 0.58f) * s
             }
             val coneRadius = midHalf * 1.12f
+            val tipX = cx + pullX + jitterX * 0.4f
+            val tipZ = cz + pullZ + jitterZ * 0.4f
             rock.addPrism(
-                cx = cx + pullX + jitterX * 0.4f, y0 = -tipDrop, cz = cz + pullZ + jitterZ * 0.4f,
+                cx = tipX, y0 = -tipDrop, cz = tipZ,
                 r0 = 0f,
                 y1 = -midDrop + 0.05f * s,
                 r1 = coneRadius,
@@ -478,7 +525,17 @@ object IsleGrammarEngine {
                 capTop = false, capBottom = false,
                 angleOffset = h1 * 1.25f,
                 dxTop = -pullX * 0.55f - jitterX * 0.4f, dzTop = -pullZ * 0.55f - jitterZ * 0.4f,
+                sweepU = true,
             )
+            // Detached floating rock shards hovering gracefully beneath deep interior spires
+            if (depthRing >= 3 && h2 > 0.72f) {
+                val shardY = -tipDrop - (0.34f + h1 * 0.24f) * s
+                val shardR = (0.11f + h1 * 0.05f) * s
+                val sx = tipX + (h1 - 0.5f) * 0.38f * s
+                val sz = tipZ + (h2 - 0.5f) * 0.38f * s
+                rock.addPrism(sx, shardY - 0.14f * s, sz, 0f, shardY, shardR, sides = 5, u = 0.64f, capTop = false, capBottom = false, sweepU = true)
+                rock.addPrism(sx, shardY, sz, shardR, shardY + 0.10f * s, 0f, sides = 5, u = 0.38f, capTop = false, capBottom = false, sweepU = true)
+            }
         }
     }
 
@@ -520,14 +577,16 @@ object IsleGrammarEngine {
     // =========================================================================
     // Rule 2: WATER_EMBANKMENT (石堤护岸)
     // =========================================================================
-    private data class WaterStats(val hadEmbankment: Boolean, val waterfalls: Int)
+    private data class WaterStats(val hadEmbankment: Boolean, val waterfalls: Int, val spawnedBoat: Boolean = false)
 
     private fun emitWaterCell(
         grid: IsleGrid,
         x: Int, y: Int, z: Int,
         cx: Float, cy: Float, cz: Float, s: Float,
         rock: BucketMeshBuilder, water: BucketMeshBuilder, wall: BucketMeshBuilder,
+        wood: BucketMeshBuilder, roof: BucketMeshBuilder,
         foliage: BucketMeshBuilder, glow: BucketMeshBuilder, bridges: Map<Int, BridgeSpec>,
+        allowBoat: Boolean = false,
     ): WaterStats {
         val hs = s * 0.5f
         val basinTop = cy + 0.16f * s
@@ -535,22 +594,24 @@ object IsleGrammarEngine {
         // Keep wave crests below the reflection plane.
         val ripple = (hash01(x, y, z, 41) - 0.5f) * 0.008f * s
 
-        // Solid dark basin floor beneath water
-        rock.addBox(cx - hs, cy, cz - hs, cx + hs, basinTop, cz + hs, u = 0.65f, topU = 0.86f)
+        // Solid dark basin floor beneath water (visible through translucent emerald water!)
+        rock.addBox(cx - hs, cy, cz - hs, cx + hs, basinTop, cz + hs, u = 0.65f, topU = 0.86f, sweepU = true)
 
-        // Stylized faceted 4-triangle water sheet with subtle center shimmer
+        // Stylized faceted 4-triangle water sheet with 2D caustic UVs inside the water band
         val openWater = isAdjacentTo(grid, x, y, z, CellType.WATER)
-        val uEdge = if (openWater) 0.45f else 0.16f
-        val uCenter = if (openWater) 0.52f else 0.24f
+        val bandU = if (openWater) 0.45f else 0.16f
+        val uL = BucketMeshBuilder.bandMinU(bandU)
+        val uR = BucketMeshBuilder.bandMaxU(bandU)
+        val uM = (uL + uR) * 0.5f
         val cPt = Vec3(cx, waterY + ripple, cz)
         val nw = Vec3(cx - hs, waterY, cz - hs)
         val ne = Vec3(cx + hs, waterY, cz - hs)
         val se = Vec3(cx + hs, waterY, cz + hs)
         val sw = Vec3(cx - hs, waterY, cz + hs)
-        water.addTri(sw, se, cPt, uEdge)
-        water.addTri(se, ne, cPt, uCenter)
-        water.addTri(ne, nw, cPt, uEdge)
-        water.addTri(nw, sw, cPt, uCenter)
+        water.addTexturedTri(sw, se, cPt, uL, 0.06f, uR, 0.06f, uM, 0.50f)
+        water.addTexturedTri(se, ne, cPt, uR, 0.06f, uR, 0.94f, uM, 0.50f)
+        water.addTexturedTri(ne, nw, cPt, uR, 0.94f, uL, 0.94f, uM, 0.50f)
+        water.addTexturedTri(nw, sw, cPt, uL, 0.94f, uL, 0.06f, uM, 0.50f)
 
         val above = grid.get(x, y + 1, z)
         val bridge = bridges[cellKey(x, y, z)] ?: bridges[cellKey(x, y + 1, z)]?.takeIf { it.elevated }
@@ -605,7 +666,18 @@ object IsleGrammarEngine {
             lightDz = 1
         }
         val seed = hash01(x, y, z, 121)
-        val lotus = openWater && bridge == null && above == CellType.EMPTY && (nearLotusBank || seed < 0.60f)
+        val alongZCanal = grid.get(x, y, z - 1) == CellType.WATER || grid.get(x, y, z + 1) == CellType.WATER
+        val alongXCanal = grid.get(x - 1, y, z) == CellType.WATER || grid.get(x + 1, y, z) == CellType.WATER
+        val spawnedBoat = allowBoat &&
+            openWater &&
+            bridge == null &&
+            above == CellType.EMPTY &&
+            x in 2..7 && z in 2..7 &&
+            (alongZCanal || alongXCanal)
+        val lotus = !spawnedBoat && openWater && bridge == null && above == CellType.EMPTY && (nearLotusBank || seed < 0.60f)
+        if (spawnedBoat) {
+            emitWupengBoat(cx, waterY, cz, s, alongX = alongXCanal && !alongZCanal, wood = wood, roof = roof, glow = glow)
+        }
         if (lightDx != 0 || lightDz != 0) {
             // The 0.007-cell offset leaves 0.003 cells of clearance at the highest crest.
             val surface = waterY + 0.007f * s
@@ -637,7 +709,50 @@ object IsleGrammarEngine {
                     sides = 5, uTop = 0.90f, uBot = 0.90f, angleOffset = seed)
             }
         }
-        return WaterStats(hadEmbankment, waterfalls)
+        return WaterStats(hadEmbankment, waterfalls, spawnedBoat)
+    }
+
+    /**
+     * Handcrafted miniature Jiangnan Wupeng awning boat (乌篷船) drifting along open village canals.
+     */
+    private fun emitWupengBoat(
+        cx: Float, waterY: Float, cz: Float, s: Float,
+        alongX: Boolean,
+        wood: BucketMeshBuilder,
+        roof: BucketMeshBuilder,
+        glow: BucketMeshBuilder,
+    ) {
+        val halfLen = 0.27f * s
+        val halfWid = 0.105f * s
+        val hullH = 0.065f * s
+        val canopyLen = 0.135f * s
+        val canopyH = 0.105f * s
+
+        // Tapered wooden hull
+        wood.addFrustum(
+            cx = cx, y0 = waterY - 0.012f * s, cz = cz,
+            hx0 = if (alongX) halfLen * 0.72f else halfWid * 0.72f,
+            hz0 = if (alongX) halfWid * 0.72f else halfLen * 0.72f,
+            y1 = waterY + hullH,
+            hx1 = if (alongX) halfLen else halfWid,
+            hz1 = if (alongX) halfWid else halfLen,
+            u = 0.22f, topU = 0.48f, capBottom = false, sweepU = true,
+        )
+        // Curved black-bamboo arched canopy (乌篷)
+        roof.addFrustum(
+            cx = cx, y0 = waterY + hullH, cz = cz,
+            hx0 = if (alongX) canopyLen else halfWid * 0.88f,
+            hz0 = if (alongX) halfWid * 0.88f else canopyLen,
+            y1 = waterY + hullH + canopyH,
+            hx1 = if (alongX) canopyLen * 0.86f else halfWid * 0.42f,
+            hz1 = if (alongX) halfWid * 0.42f else canopyLen * 0.86f,
+            u = 0.15f, topU = 0.45f, capBottom = false, sweepU = true,
+        )
+        // Tiny warm amber bow lantern
+        val bowX = if (alongX) cx + halfLen * 0.78f else cx
+        val bowZ = if (alongX) cz else cz + halfLen * 0.78f
+        wood.addPrism(bowX, waterY + hullH, bowZ, 0.008f * s, waterY + hullH + 0.075f * s, 0.006f * s, sides = 4, u = 0.18f)
+        glow.addPrism(bowX, waterY + hullH + 0.055f * s, bowZ, 0.024f * s, waterY + hullH + 0.105f * s, 0.018f * s, sides = 5, u = 0.85f)
     }
 
     private fun emitLotusPad(foliage: BucketMeshBuilder, center: Vec3, r: Float, angle: Float, u: Float) {
@@ -681,17 +796,20 @@ object IsleGrammarEngine {
                 val a = point(i / 5f, -1)
                 val b = point(i / 5f, 1)
                 val u = if (lane == 0 || i == 1) 0.16f else 0.52f
-                water.addQuad(a, b, right, left, u)
-                water.addQuad(left, right, b, a, u)
+                val vTop = 0.05f + ((i - 1) / 5f) * 0.90f
+                val vBot = 0.05f + (i / 5f) * 0.90f
+                // Single-sided veil (WATER material uses MaterialCullingMode.NONE; eliminates redundant backface quads)
+                water.addBandQuad(a, b, right, left, bandU = u, vBot = vBot, vTop = vTop, sweepU = false)
                 left = a
                 right = b
             }
             val lip = edgePoint(cx, cz, dx, dz, side, waterY, 0.51f)
             val foot = (left + right) * 0.5f
-            water.addFoliageCluster(lip.x, lip.y, lip.z, 0.092f * s, 0.033f * s, 0.092f * s,
-                sides = 5, uTop = 0.86f, uBot = 0.86f, angleOffset = seed)
-            water.addFoliageCluster(foot.x, foot.y, foot.z, 0.107f * s, 0.062f * s, 0.107f * s,
-                sides = 5, uTop = 0.86f, uBot = 0.86f, angleOffset = seed + lane)
+            // Sleek flattened white-foam mist plumes instead of spherical pom-poms
+            water.addFoliageCluster(lip.x, lip.y, lip.z, 0.082f * s, 0.018f * s, 0.082f * s,
+                sides = 6, uTop = 0.86f, uBot = 0.86f, angleOffset = seed)
+            water.addFoliageCluster(foot.x, foot.y, foot.z, 0.098f * s, 0.026f * s, 0.098f * s,
+                sides = 6, uTop = 0.86f, uBot = 0.86f, angleOffset = seed + lane)
         }
     }
 
@@ -727,13 +845,15 @@ object IsleGrammarEngine {
             val lo = min(a0, a1)
             val hi = max(a0, a1)
             if (alongX) {
-                wall.addBox(cx + lo, baseY - 0.24f * s, cz - halfWidth, cx + hi, baseY + 0.14f * s, cz + halfWidth, u = 0.88f, topU = 0.68f)
+                wall.addBox(cx + lo, baseY - 0.24f * s, cz - halfWidth, cx + hi, baseY + 0.14f * s, cz + halfWidth, u = 0.88f, topU = 0.68f, sweepU = true)
             } else {
-                wall.addBox(cx - halfWidth, baseY - 0.24f * s, cz + lo, cx + halfWidth, baseY + 0.14f * s, cz + hi, u = 0.88f, topU = 0.68f)
+                wall.addBox(cx - halfWidth, baseY - 0.24f * s, cz + lo, cx + halfWidth, baseY + 0.14f * s, cz + hi, u = 0.88f, topU = 0.68f, sweepU = true)
             }
         }
 
-        // Segmented curved stone arch + side wooden balustrades
+        // Segmented curved stone arch + bright ivory-stone voussoir rim + side balustrades
+        val rimOut = 0.016f * s
+        val rimH = 0.048f * s
         for (i in 0 until segments) {
             val t0 = -1f + 2f * i / segments
             val t1 = -1f + 2f * (i + 1) / segments
@@ -744,31 +864,42 @@ object IsleGrammarEngine {
             val y0Bot = archY(t0)
             val y1Bot = archY(t1)
 
-            // Walkway top
+            // Walkway top (carved bluestone slabs with 2D stone texture)
             val tl0 = pt(a0, y0Top, -halfWidth)
             val tr0 = pt(a0, y0Top, halfWidth)
             val tr1 = pt(a1, y1Top, halfWidth)
             val tl1 = pt(a1, y1Top, -halfWidth)
             if (alongX) {
-                wall.addQuad(tr0, tr1, tl1, tl0, u = 0.68f)
+                wall.addBandQuad(tr0, tr1, tl1, tl0, bandU = 0.68f, vBot = 0.06f, vTop = 0.94f, sweepU = true)
             } else {
-                wall.addQuad(tl0, tl1, tr1, tr0, u = 0.68f)
+                wall.addBandQuad(tl0, tl1, tr1, tr0, bandU = 0.68f, vBot = 0.06f, vTop = 0.94f, sweepU = true)
             }
 
-            // Arch underside
+            // Arch underside + two curved arch sides + crisp protruding white-stone arch voussoir trim
             val bl0 = pt(a0, y0Bot, -halfWidth)
             val br0 = pt(a0, y0Bot, halfWidth)
             val br1 = pt(a1, y1Bot, halfWidth)
             val bl1 = pt(a1, y1Bot, -halfWidth)
+            val vr0 = pt(a0, y0Top - rimH, halfWidth + rimOut)
+            val vr1 = pt(a1, y1Top - rimH, halfWidth + rimOut)
+            val vrt0 = pt(a0, y0Top + 0.01f * s, halfWidth + rimOut)
+            val vrt1 = pt(a1, y1Top + 0.01f * s, halfWidth + rimOut)
+            val vl0 = pt(a0, y0Top - rimH, -halfWidth - rimOut)
+            val vl1 = pt(a1, y1Top - rimH, -halfWidth - rimOut)
+            val vlt0 = pt(a0, y0Top + 0.01f * s, -halfWidth - rimOut)
+            val vlt1 = pt(a1, y1Top + 0.01f * s, -halfWidth - rimOut)
             if (alongX) {
-                wall.addQuad(bl0, bl1, br1, br0, u = 0.90f)
-                // Two curved arch sides
-                wall.addQuad(br0, br1, tr1, tr0, u = 0.86f)
-                wall.addQuad(bl1, bl0, tl0, tl1, u = 0.86f)
+                wall.addBandQuad(bl0, bl1, br1, br0, bandU = 0.90f, sweepU = true)
+                wall.addBandQuad(br0, br1, tr1, tr0, bandU = 0.86f, sweepU = true)
+                wall.addBandQuad(bl1, bl0, tl0, tl1, bandU = 0.86f, sweepU = true)
+                wall.addBandQuad(vr0, vr1, vrt1, vrt0, bandU = 0.36f, sweepU = true)
+                wall.addBandQuad(vl1, vl0, vlt0, vlt1, bandU = 0.36f, sweepU = true)
             } else {
-                wall.addQuad(br0, br1, bl1, bl0, u = 0.90f)
-                wall.addQuad(bl0, bl1, tl1, tl0, u = 0.86f)
-                wall.addQuad(br1, br0, tr0, tr1, u = 0.86f)
+                wall.addBandQuad(br0, br1, bl1, bl0, bandU = 0.90f, sweepU = true)
+                wall.addBandQuad(bl0, bl1, tl1, tl0, bandU = 0.86f, sweepU = true)
+                wall.addBandQuad(br1, br0, tr0, tr1, bandU = 0.86f, sweepU = true)
+                wall.addBandQuad(vl0, vl1, vlt1, vlt0, bandU = 0.36f, sweepU = true)
+                wall.addBandQuad(vr1, vr0, vrt0, vrt1, bandU = 0.36f, sweepU = true)
             }
 
             // Curved wooden handrails along both sides
@@ -945,6 +1076,7 @@ object IsleGrammarEngine {
         roof: BucketMeshBuilder,
         wood: BucketMeshBuilder,
         glow: BucketMeshBuilder,
+        cutawayOpenTop: Boolean = false,
     ): HouseEmitStats {
         val above = grid.get(x, y + 1, z)
         val hasUpperStructure = above == CellType.HOUSE || above == CellType.PAVILION
@@ -959,13 +1091,27 @@ object IsleGrammarEngine {
         val zMin = cz - if (nN) hs else 0.43f * s
         val zMax = cz + if (nS) hs else 0.43f * s
 
+        // Cull interior vertical wall faces shared between adjacent connected HOUSE cells
+        var wallFaceMask = BucketMeshBuilder.FACE_TOP
+        if (!nS) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_FRONT
+        if (!nN) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_BACK
+        if (!nE) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_RIGHT
+        if (!nW) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_LEFT
+
         // Ground plinth for y == 0 (or standing above water)
         val plinthTop = if (y == 0) cy + 0.18f * s else cy + 0.06f * s
-        wall.addBox(xMin - 0.015f * s, cy, zMin - 0.015f * s, xMax + 0.015f * s, plinthTop, zMax + 0.015f * s, u = 0.84f, topU = 0.68f)
+        wall.addBox(
+            xMin - 0.015f * s, cy, zMin - 0.015f * s,
+            xMax + 0.015f * s, plinthTop, zMax + 0.015f * s,
+            u = 0.84f, topU = 0.68f, sweepU = true, faceMask = wallFaceMask or BucketMeshBuilder.FACE_BOTTOM,
+        )
 
-        // Crisp whitewashed Jiangnan plaster main body
+        // Crisp whitewashed Jiangnan plaster main body (full 2D plaster grain + eaves shadow texture)
         val wallTop = cy + s
-        wall.addBox(xMin, plinthTop, zMin, xMax, wallTop, zMax, u = 0.14f, topU = 0.36f, includeBottom = false)
+        wall.addBox(
+            xMin, plinthTop, zMin, xMax, wallTop, zMax,
+            u = 0.14f, topU = 0.36f, includeBottom = false, sweepU = true, faceMask = wallFaceMask,
+        )
 
         // Exposed dark cedar corner timber posts on free corners
         val postT = 0.036f * s
@@ -1006,30 +1152,48 @@ object IsleGrammarEngine {
             }
         }
 
-        // Rule 8: MULTI_STORY_CORRIDOR if another HOUSE/PAVILION sits directly above
-        if (hasUpperStructure) {
-            // Projecting waist skirt eave (腰檐) around exposed perimeter
+        // Rule 8: MULTI_STORY_CORRIDOR (or true architectural cross-section cut in cutaway mode)
+        if (hasUpperStructure || cutawayOpenTop) {
             val eaveOver = 0.11f * s
             val eaveY0 = wallTop - 0.09f * s
             val eaveY1 = wallTop + 0.02f * s
-            roof.addFrustum(
-                cx = (xMin + xMax) * 0.5f,
-                y0 = eaveY0,
-                cz = (zMin + zMax) * 0.5f,
-                hx0 = (xMax - xMin) * 0.5f + eaveOver,
-                hz0 = (zMax - zMin) * 0.5f + eaveOver,
-                y1 = eaveY1,
-                hx1 = (xMax - xMin) * 0.5f,
-                hz1 = (zMax - zMin) * 0.5f,
-                u = 0.45f,
-                capTop = false,
-            )
-            // Wooden cornice beam band
-            wood.addBox(
-                xMin - 0.02f * s, eaveY0 - 0.04f * s, zMin - 0.02f * s,
-                xMax + 0.02f * s, eaveY0, zMax + 0.02f * s,
-                u = 0.48f,
-            )
+            if (cutawayOpenTop) {
+                // True architectural cross-section: exposed cedar floor joists + warm recessed hearth slab
+                wood.addBox(
+                    xMin - 0.018f * s, wallTop - 0.045f * s, zMin - 0.018f * s,
+                    xMax + 0.018f * s, wallTop + 0.008f * s, zMax + 0.018f * s,
+                    u = 0.48f, topU = 0.22f, sweepU = true,
+                )
+                val joistSpanX = (xMax - xMin) * 0.46f
+                val joistSpanZ = (zMax - zMin) * 0.46f
+                for (step in intArrayOf(-1, 0, 1)) {
+                    val jz = (zMin + zMax) * 0.5f + step * joistSpanZ * 0.62f
+                    wood.addCenteredBox((xMin + xMax) * 0.5f, wallTop + 0.024f * s, jz, joistSpanX, 0.016f * s, 0.026f * s, u = 0.18f, sweepU = true)
+                }
+                glow.addCenteredBox((xMin + xMax) * 0.5f, wallTop + 0.014f * s, (zMin + zMax) * 0.5f, joistSpanX * 0.52f, 0.008f * s, joistSpanZ * 0.52f, u = 0.18f)
+            } else {
+                // Projecting waist skirt eave (腰檐) around exposed perimeter
+                roof.addFrustum(
+                    cx = (xMin + xMax) * 0.5f,
+                    y0 = eaveY0,
+                    cz = (zMin + zMax) * 0.5f,
+                    hx0 = (xMax - xMin) * 0.5f + eaveOver,
+                    hz0 = (zMax - zMin) * 0.5f + eaveOver,
+                    y1 = eaveY1,
+                    hx1 = (xMax - xMin) * 0.5f,
+                    hz1 = (zMax - zMin) * 0.5f,
+                    u = 0.45f,
+                    capTop = false,
+                    sweepU = true,
+                )
+                // Wooden cornice beam band
+                wood.addBox(
+                    xMin - 0.02f * s, eaveY0 - 0.04f * s, zMin - 0.02f * s,
+                    xMax + 0.02f * s, eaveY0, zMax + 0.02f * s,
+                    u = 0.48f,
+                    sweepU = true,
+                )
+            }
             return HouseEmitStats(
                 connectedRoof = false,
                 horseHeadGables = 0,
@@ -1273,11 +1437,20 @@ object IsleGrammarEngine {
         val trim = ring(0.026f, 0.462f)
         val pane = ring(0.026f, 0.441f)
         val center = pt(0f, 0f, 0.441f)
+        val uMin = BucketMeshBuilder.bandMinU(0.18f)
+        val uMax = BucketMeshBuilder.bandMaxU(0.18f)
+        val uMid = (uMin + uMax) * 0.5f
         for (i in outline.indices) {
             val j = (i + 1) % outline.size
+            val (ai, bi) = outline[i]
+            val (aj, bj) = outline[j]
+            val ui = uMid + ai * (uMax - uMid) * 0.92f
+            val vi = 0.50f + bi * 0.44f
+            val uj = uMid + aj * (uMax - uMid) * 0.92f
+            val vj = 0.50f + bj * 0.44f
             wood.addQuad(outer[i], outer[j], trim[j], trim[i], u = 0.22f)
             wood.addQuad(trim[i], trim[j], pane[j], pane[i], u = 0.18f)
-            glow.addTri(center, pane[i], pane[j], u = 0.18f)
+            glow.addTexturedTri(center, pane[i], pane[j], uMid, 0.50f, ui, vi, uj, vj)
         }
         val h = height - 0.026f
         val w = width - 0.026f
@@ -1319,9 +1492,9 @@ object IsleGrammarEngine {
         val rCap = 0.036f * s
         // Hanging stem
         wood.addPrism(lx, ly + bodyH * 0.5f, lz, 0.010f * s, ly + bodyH * 0.5f + 0.06f * s, 0.010f * s, sides = 4, u = 0.18f)
-        // Top & bottom dark caps
-        roof.addPrism(lx, ly + bodyH * 0.38f, lz, rCap, ly + bodyH * 0.52f, rCap * 0.7f, sides = 6, u = 0.76f)
-        roof.addPrism(lx, ly - bodyH * 0.52f, lz, rCap * 0.7f, ly - bodyH * 0.38f, rCap, sides = 6, u = 0.76f)
+        // Top & bottom dark timber caps placed in WOOD bucket (eliminates dirtying 7k-vert ROOF bucket on bridge edits!)
+        wood.addPrism(lx, ly + bodyH * 0.38f, lz, rCap, ly + bodyH * 0.52f, rCap * 0.7f, sides = 6, u = 0.18f)
+        wood.addPrism(lx, ly - bodyH * 0.52f, lz, rCap * 0.7f, ly - bodyH * 0.38f, rCap, sides = 6, u = 0.18f)
         // Glowing red/amber faceted body
         glow.addPrism(lx, ly - bodyH * 0.38f, lz, rCap, ly, rMid, sides = 6, u = 0.85f, capTop = false)
         glow.addPrism(lx, ly, lz, rMid, ly + bodyH * 0.38f, rCap, sides = 6, u = 0.85f, capBottom = false)
@@ -1342,41 +1515,62 @@ object IsleGrammarEngine {
         val hasAbove = above != CellType.EMPTY
 
         if (hasAbove) {
-            // Full height structural stone foundation block so upper layer sits 100% flush
-            wall.addBox(cx - hs, cy, cz - hs, cx + hs, cy + s, cz + hs, u = 0.86f, topU = 0.68f)
+            // Cull interior vertical faces shared with adjacent full-height solid foundation blocks
+            fun isCoveredSolid(nx: Int, nz: Int): Boolean {
+                val nb = grid.get(nx, y, nz)
+                return nb == CellType.HOUSE || (nb == CellType.STONE && grid.get(nx, y + 1, nz) != CellType.EMPTY)
+            }
+            var mask = BucketMeshBuilder.FACE_TOP or BucketMeshBuilder.FACE_BOTTOM
+            if (!isCoveredSolid(x, z + 1)) mask = mask or BucketMeshBuilder.FACE_FRONT
+            if (!isCoveredSolid(x, z - 1)) mask = mask or BucketMeshBuilder.FACE_BACK
+            if (!isCoveredSolid(x + 1, z)) mask = mask or BucketMeshBuilder.FACE_RIGHT
+            if (!isCoveredSolid(x - 1, z)) mask = mask or BucketMeshBuilder.FACE_LEFT
+            wall.addBox(cx - hs, cy, cz - hs, cx + hs, cy + s, cz + hs, u = 0.86f, topU = 0.68f, sweepU = true, faceMask = mask)
             return false
         }
 
-        // Open courtyard / terrace flagstone plaza
+        // Open courtyard / terrace flagstone plaza with 2D bluestone grout texture
         val topY = cy + 0.54f * s
-        wall.addBox(cx - hs, cy, cz - hs, cx + hs, topY - 0.06f * s, cz + hs, u = 0.88f, topU = 0.68f)
-        // Crisp inset bluestone paving slab on top
-        wall.addBox(cx - 0.45f * s, topY - 0.06f * s, cz - 0.45f * s, cx + 0.45f * s, topY, cz + 0.45f * s, u = 0.68f, topU = 0.66f)
+        wall.addBox(cx - hs, cy, cz - hs, cx + hs, topY - 0.06f * s, cz + hs, u = 0.88f, topU = 0.68f, sweepU = true)
+        wall.addBox(cx - 0.45f * s, topY - 0.06f * s, cz - 0.45f * s, cx + 0.45f * s, topY, cz + 0.45f * s, u = 0.68f, topU = 0.66f, sweepU = true)
 
-        // Perimeter cliff / waterside stone balustrade along drop-offs
+        // Openwork Jiangnan courtyard balustrade (twin corner stone posts + mid stone rail + cedar handrail)
         var placedRail = false
-        val railH = 0.14f * s
-        val railT = 0.045f * s
+        val railH = 0.145f * s
+        val railT = 0.042f * s
+        val postHalf = 0.036f * s
         for ((dx, dz, tag) in edges) {
             val nb = grid.get(x + dx, y, z + dz)
             if (nb == CellType.EMPTY || nb == CellType.WATER) {
                 placedRail = true
                 when (tag) {
                     "W" -> {
-                        wall.addBox(cx - hs, topY, cz - hs + 0.04f * s, cx - hs + railT, topY + railH, cz + hs - 0.04f * s, u = 0.72f)
-                        wood.addBox(cx - hs - 0.006f * s, topY + railH, cz - hs + 0.03f * s, cx - hs + railT + 0.006f * s, topY + railH + 0.025f * s, cz + hs - 0.03f * s, u = 0.48f)
+                        val rx = cx - hs + railT * 0.5f
+                        wall.addCenteredBox(rx, topY + railH * 0.52f, cz - hs + 0.08f * s, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addCenteredBox(rx, topY + railH * 0.52f, cz + hs - 0.08f * s, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addBox(cx - hs + 0.008f * s, topY + 0.045f * s, cz - hs + 0.08f * s, cx - hs + railT - 0.008f * s, topY + 0.095f * s, cz + hs - 0.08f * s, u = 0.68f, sweepU = true)
+                        wood.addBox(cx - hs - 0.006f * s, topY + railH, cz - hs + 0.03f * s, cx - hs + railT + 0.006f * s, topY + railH + 0.025f * s, cz + hs - 0.03f * s, u = 0.48f, sweepU = true)
                     }
                     "E" -> {
-                        wall.addBox(cx + hs - railT, topY, cz - hs + 0.04f * s, cx + hs, topY + railH, cz + hs - 0.04f * s, u = 0.72f)
-                        wood.addBox(cx + hs - railT - 0.006f * s, topY + railH, cz - hs + 0.03f * s, cx + hs + 0.006f * s, topY + railH + 0.025f * s, cz + hs - 0.03f * s, u = 0.48f)
+                        val rx = cx + hs - railT * 0.5f
+                        wall.addCenteredBox(rx, topY + railH * 0.52f, cz - hs + 0.08f * s, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addCenteredBox(rx, topY + railH * 0.52f, cz + hs - 0.08f * s, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addBox(cx + hs - railT + 0.008f * s, topY + 0.045f * s, cz - hs + 0.08f * s, cx + hs - 0.008f * s, topY + 0.095f * s, cz + hs - 0.08f * s, u = 0.68f, sweepU = true)
+                        wood.addBox(cx + hs - railT - 0.006f * s, topY + railH, cz - hs + 0.03f * s, cx + hs + 0.006f * s, topY + railH + 0.025f * s, cz + hs - 0.03f * s, u = 0.48f, sweepU = true)
                     }
                     "N" -> {
-                        wall.addBox(cx - hs + 0.04f * s, topY, cz - hs, cx + hs - 0.04f * s, topY + railH, cz - hs + railT, u = 0.72f)
-                        wood.addBox(cx - hs + 0.03f * s, topY + railH, cz - hs - 0.006f * s, cx + hs - 0.03f * s, topY + railH + 0.025f * s, cz - hs + railT + 0.006f * s, u = 0.48f)
+                        val rz = cz - hs + railT * 0.5f
+                        wall.addCenteredBox(cx - hs + 0.08f * s, topY + railH * 0.52f, rz, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addCenteredBox(cx + hs - 0.08f * s, topY + railH * 0.52f, rz, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addBox(cx - hs + 0.08f * s, topY + 0.045f * s, cz - hs + 0.008f * s, cx + hs - 0.08f * s, topY + 0.095f * s, cz - hs + railT - 0.008f * s, u = 0.68f, sweepU = true)
+                        wood.addBox(cx - hs + 0.03f * s, topY + railH, cz - hs - 0.006f * s, cx + hs - 0.03f * s, topY + railH + 0.025f * s, cz - hs + railT + 0.006f * s, u = 0.48f, sweepU = true)
                     }
                     "S" -> {
-                        wall.addBox(cx - hs + 0.04f * s, topY, cz + hs - railT, cx + hs - 0.04f * s, topY + railH, cz + hs, u = 0.72f)
-                        wood.addBox(cx - hs + 0.03f * s, topY + railH, cz + hs - railT - 0.006f * s, cx + hs - 0.03f * s, topY + railH + 0.025f * s, cz + hs + 0.006f * s, u = 0.48f)
+                        val rz = cz + hs - railT * 0.5f
+                        wall.addCenteredBox(cx - hs + 0.08f * s, topY + railH * 0.52f, rz, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addCenteredBox(cx + hs - 0.08f * s, topY + railH * 0.52f, rz, postHalf, railH * 0.52f, postHalf, u = 0.72f, sweepU = true)
+                        wall.addBox(cx - hs + 0.08f * s, topY + 0.045f * s, cz + hs - railT + 0.008f * s, cx + hs - 0.08f * s, topY + 0.095f * s, cz + hs - 0.008f * s, u = 0.68f, sweepU = true)
+                        wood.addBox(cx - hs + 0.03f * s, topY + railH, cz + hs - railT - 0.006f * s, cx + hs - 0.03f * s, topY + railH + 0.025f * s, cz + hs + 0.006f * s, u = 0.48f, sweepU = true)
                     }
                 }
             }
@@ -1457,42 +1651,44 @@ object IsleGrammarEngine {
 
         when {
             isWillow -> {
-                // Weeping willow: lush rounded top crown + drooping emerald fronds leaning over the water
-                foliage.addFoliageCluster(topX, topY + 0.12f * s, topZ, 0.36f * s, 0.24f * s, 0.36f * s, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h1)
+                // Lush weeping willow: 1.22x fuller multi-lobe top crown + graceful tapering emerald curtain over water
+                foliage.addFoliageCluster(topX, topY + 0.14f * s, topZ, 0.43f * s, 0.28f * s, 0.43f * s, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h1, sweepU = true)
+                foliage.addFoliageCluster(topX - dirX * 0.08f * s, topY + 0.24f * s, topZ - dirZ * 0.08f * s, 0.29f * s, 0.19f * s, 0.29f * s, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h2 + 0.4f, sweepU = true)
                 if (waterLen > 1e-4f) {
-                    foliage.addFoliageCluster(topX + dirX * 0.14f * s, topY - 0.04f * s, topZ + dirZ * 0.14f * s, 0.28f * s, 0.22f * s, 0.28f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2)
-                    // 3 hanging willow curtain fronds perpendicular to water lean
+                    foliage.addFoliageCluster(topX + dirX * 0.16f * s, topY - 0.02f * s, topZ + dirZ * 0.16f * s, 0.34f * s, 0.25f * s, 0.34f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2, sweepU = true)
+                    // 4 delicate tapering willow curtain fronds cascading toward the canal
                     val perpX = -dirZ
                     val perpZ = dirX
-                    for (i in -1..1) {
-                        val fx = topX + dirX * 0.24f * s + perpX * i * 0.14f * s
-                        val fz = topZ + dirZ * 0.24f * s + perpZ * i * 0.14f * s
-                        foliage.addPrism(fx, topY - 0.44f * s, fz, 0.015f * s, topY + 0.04f * s, 0.085f * s, sides = 5, u = 0.72f)
+                    for (i in -1..2) {
+                        val shift = (i - 0.5f) * 0.12f
+                        val fx = topX + dirX * 0.27f * s + perpX * shift * s
+                        val fz = topZ + dirZ * 0.27f * s + perpZ * shift * s
+                        foliage.addPrism(fx, topY - 0.50f * s, fz, 0.012f * s, topY + 0.06f * s, 0.072f * s, sides = 4, u = 0.72f, sweepU = true)
                     }
                 } else {
                     // Symmetrical water-flanked willow: full weeping curtain cascading around all 4 sides
-                    foliage.addFoliageCluster(topX, topY - 0.04f * s, topZ, 0.32f * s, 0.20f * s, 0.32f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2)
+                    foliage.addFoliageCluster(topX, topY - 0.03f * s, topZ, 0.36f * s, 0.23f * s, 0.36f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2, sweepU = true)
                     for ((dx, dz) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f)) {
-                        val fx = topX + dx * 0.22f * s
-                        val fz = topZ + dz * 0.22f * s
-                        foliage.addPrism(fx, topY - 0.44f * s, fz, 0.015f * s, topY + 0.04f * s, 0.082f * s, sides = 5, u = 0.72f)
+                        val fx = topX + dx * 0.24f * s
+                        val fz = topZ + dz * 0.24f * s
+                        foliage.addPrism(fx, topY - 0.48f * s, fz, 0.012f * s, topY + 0.05f * s, 0.074f * s, sides = 4, u = 0.72f, sweepU = true)
                     }
                 }
             }
 
             isCliffPine -> {
                 // Layered Oriental cliff pine (迎客松)
-                foliage.addFoliageCluster(topX, topY + 0.02f * s, topZ, 0.40f * s, 0.14f * s, 0.40f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h1)
-                foliage.addFoliageCluster(topX + 0.14f * s, topY + 0.22f * s, topZ - 0.08f * s, 0.30f * s, 0.13f * s, 0.30f * s, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h2)
-                foliage.addFoliageCluster(topX - 0.06f * s, topY + 0.38f * s, topZ + 0.06f * s, 0.22f * s, 0.12f * s, 0.22f * s, sides = 6, uTop = 0.90f, uBot = 0.45f, angleOffset = h1 + 0.5f)
+                foliage.addFoliageCluster(topX, topY + 0.02f * s, topZ, 0.43f * s, 0.15f * s, 0.43f * s, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h1, sweepU = true)
+                foliage.addFoliageCluster(topX + 0.15f * s, topY + 0.23f * s, topZ - 0.08f * s, 0.32f * s, 0.14f * s, 0.32f * s, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h2, sweepU = true)
+                foliage.addFoliageCluster(topX - 0.06f * s, topY + 0.40f * s, topZ + 0.06f * s, 0.24f * s, 0.13f * s, 0.24f * s, sides = 6, uTop = 0.90f, uBot = 0.45f, angleOffset = h1 + 0.5f, sweepU = true)
             }
 
             else -> {
                 // Sculpted courtyard / grove multi-lobe canopy with subtle blossom crown accent
-                val scale = if (isGrove) 1.12f else 0.96f
-                foliage.addFoliageCluster(topX, topY + 0.16f * s, topZ, 0.34f * s * scale, 0.28f * s * scale, 0.34f * s * scale, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h1)
-                foliage.addFoliageCluster(topX + 0.18f * s, topY + 0.02f * s, topZ + 0.12f * s, 0.24f * s * scale, 0.20f * s * scale, 0.24f * s * scale, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2)
-                foliage.addFoliageCluster(topX - 0.16f * s, topY + 0.06f * s, topZ - 0.13f * s, 0.22f * s * scale, 0.19f * s * scale, 0.22f * s * scale, sides = 6, uTop = if (h1 > 0.55f) 0.90f else 0.15f, uBot = 0.45f, angleOffset = h1 + 1f)
+                val scale = if (isGrove) 1.16f else 1.04f
+                foliage.addFoliageCluster(topX, topY + 0.16f * s, topZ, 0.36f * s * scale, 0.29f * s * scale, 0.36f * s * scale, sides = 6, uTop = 0.15f, uBot = 0.45f, angleOffset = h1, sweepU = true)
+                foliage.addFoliageCluster(topX + 0.19f * s, topY + 0.02f * s, topZ + 0.12f * s, 0.26f * s * scale, 0.21f * s * scale, 0.26f * s * scale, sides = 6, uTop = 0.45f, uBot = 0.72f, angleOffset = h2, sweepU = true)
+                foliage.addFoliageCluster(topX - 0.17f * s, topY + 0.06f * s, topZ - 0.13f * s, 0.24f * s * scale, 0.20f * s * scale, 0.24f * s * scale, sides = 6, uTop = if (h1 > 0.55f) 0.90f else 0.15f, uBot = 0.45f, angleOffset = h1 + 1f, sweepU = true)
             }
         }
         return isWillow

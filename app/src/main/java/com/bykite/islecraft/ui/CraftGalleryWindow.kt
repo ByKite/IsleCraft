@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,6 +22,7 @@ import com.bykite.islecraft.ExportFormat
 import com.bykite.islecraft.IsleCraftStore
 import com.bykite.islecraft.IsleCraftUiState
 import com.bykite.islecraft.islecore.*
+import com.bykite.islecraft.perf.IsleFrameMonitor
 import java.util.Locale
 
 private enum class GalleryTab(val titleZh: String) {
@@ -36,8 +36,15 @@ private enum class GalleryTab(val titleZh: String) {
 fun CraftGalleryWindow(modifier: Modifier = Modifier) {
     val state by IsleCraftStore.uiState.collectAsState()
     var activeTab by remember { mutableStateOf(GalleryTab.ATMOSPHERE) }
+    val scrollAtmosphere = rememberScrollState()
+    val scrollCards = rememberScrollState()
+    val scrollRules = rememberScrollState()
+    val scrollExport = rememberScrollState()
+
     val unlockedCount = state.cardStatuses.count { it.completed }
     val activeRuleCount = state.buildResult.metrics.activeRules.size
+    val totalRules = EvolutionRule.entries.size
+    val totalPresets = IslePresets.galleryPresets.size
 
     Column(
         modifier = modifier
@@ -56,7 +63,7 @@ fun CraftGalleryWindow(modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 GardenText("风物与营造志", color = GardenPalette.inkPrimary, size = 20.sp, bold = true)
                 GardenText(
-                    "4 浮岛 · 12 规则($activeRuleCount/12) · 8 枚营造印章",
+                    "$totalPresets 浮岛 · $totalRules 规则($activeRuleCount/$totalRules) · 8 枚营造印章",
                     color = GardenPalette.inkMuted,
                     size = 12.sp,
                 )
@@ -82,6 +89,7 @@ fun CraftGalleryWindow(modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 38.dp)
                         .clip(PillShape)
                         .background(if (selected) GardenPalette.jadeDeep else GardenPalette.cardBg)
                         .border(1.dp, if (selected) GardenPalette.jade else GardenPalette.borderSubtle, PillShape)
@@ -99,12 +107,18 @@ fun CraftGalleryWindow(modifier: Modifier = Modifier) {
             }
         }
 
-        // Scrollable Tab Body
+        // Independent per-tab ScrollState so switching tabs never jumps or drags another tab's position
+        val currentScroll = when (activeTab) {
+            GalleryTab.ATMOSPHERE -> scrollAtmosphere
+            GalleryTab.POETIC_CARDS -> scrollCards
+            GalleryTab.RULES -> scrollRules
+            GalleryTab.EXPORT -> scrollExport
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(currentScroll),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             when (activeTab) {
@@ -119,59 +133,88 @@ fun CraftGalleryWindow(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AtmosphereTabContent(state: IsleCraftUiState) {
-    // 0. One-Tap Build-Up Timelapse Card (5-second architectural growth replay)
+    val context = LocalContext.current
+
+    // Non-intrusive Auto-Draft Recovery Banner (only shown if previous draft exists)
+    if (state.hasAutoDraft) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(GardenPalette.amberDeep)
+                .border(1.dp, GardenPalette.amber, CardShape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GardenText("检测到上次自动保存草稿", color = GardenPalette.amber, size = 13.sp, bold = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GardenChip("恢复上次草稿", active = true, accent = GardenPalette.amber, accentFill = Color(0xFF6B4A1B), compact = true) {
+                    IsleCraftStore.restoreAutoDraft(context)
+                }
+                GardenChip("清除", compact = true) {
+                    IsleCraftStore.dismissAutoDraftBanner(context)
+                }
+            }
+        }
+    }
+
+    // 0. Dual Showcase Controls: 5s Build-Up Replay + 15s Hands-Free Poetic Guided Tour
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .background(if (state.timelapseActive) GardenPalette.vermilionDeep else Color(0xFF1A2E2B))
-            .border(
-                1.dp,
-                if (state.timelapseActive) GardenPalette.vermilion else GardenPalette.jade,
-                CardShape,
-            )
-            .clickable { IsleCraftStore.startOrStopTimelapse() }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(CardShape)
+                .background(if (state.timelapseActive) GardenPalette.vermilionDeep else Color(0xE61A2E2B))
+                .border(1.dp, if (state.timelapseActive) GardenPalette.vermilion else GardenPalette.jade, CardShape)
+                .clickable { IsleCraftStore.startOrStopTimelapse() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             GardenText(
-                if (state.timelapseActive) {
-                    "筑境演进中 (${state.timelapseStep}/${state.timelapseTotal}) · ${state.timelapseLabelZh.orEmpty()}"
-                } else {
-                    "一键筑境生长回放（5 秒逐层演化）"
-                },
+                if (state.timelapseActive) "停止生长回放 (${state.timelapseStep}/${state.timelapseTotal})" else "一键筑境回放",
                 color = GardenPalette.inkPrimary,
                 size = 14.sp,
                 bold = true,
             )
             GardenText(
-                if (state.timelapseActive) "点击停止、切层、落子或切剖面可随时中断" else "L0 浮岩水道 → 青石水巷 → 粉墙亭阁 → 叠院飞檐",
+                if (state.timelapseActive) state.timelapseLabelZh.orEmpty() else "5 秒逐层推演亭桥飞檐",
                 color = GardenPalette.inkSoft,
-                size = 12.sp,
+                size = 11.sp,
             )
         }
-        Box(
+
+        Column(
             modifier = Modifier
-                .clip(PillShape)
-                .background(if (state.timelapseActive) GardenPalette.vermilion else GardenPalette.jadeDeep)
-                .border(1.dp, if (state.timelapseActive) GardenPalette.amber else GardenPalette.jade, PillShape)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .weight(1f)
+                .clip(CardShape)
+                .background(if (state.guidedTourActive) GardenPalette.amberDeep else GardenPalette.cardBg)
+                .border(1.dp, if (state.guidedTourActive) GardenPalette.amber else GardenPalette.borderSubtle, CardShape)
+                .clickable { IsleCraftStore.startOrStopGuidedTour() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             GardenText(
-                if (state.timelapseActive) "停止" else "回放",
-                color = GardenPalette.inkPrimary,
-                size = 12.sp,
+                if (state.guidedTourActive) "停止风物漫游" else "15 秒风物漫游",
+                color = if (state.guidedTourActive) GardenPalette.amber else GardenPalette.inkPrimary,
+                size = 14.sp,
                 bold = true,
+            )
+            GardenText(
+                "昼·暮·月夜·剖面全自动展演",
+                color = GardenPalette.inkSoft,
+                size = 11.sp,
             )
         }
     }
 
-    // 1. 4 Curated Floating Island Presets
+    // 1. 5 Floating Island Presets (4 showcases + 1 blank-slate starter isle)
     GardenSectionTitle("精选浮岛预设", badge = state.islandName, badgeColor = GardenPalette.jade)
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        IslePresets.all.forEach { preset ->
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        IslePresets.galleryPresets.forEach { preset ->
             val active = state.activePresetId == preset.id
             Row(
                 modifier = Modifier
@@ -179,29 +222,27 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
                     .clip(CardShape)
                     .background(if (active) GardenPalette.jadeDeep else GardenPalette.cardBg)
                     .border(1.dp, if (active) GardenPalette.jade else GardenPalette.borderSubtle, CardShape)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "预设_${preset.titleZh}"
-                    }
+                    .semantics(mergeDescendants = true) {}
                     .clickable(role = Role.Button) { IsleCraftStore.loadPreset(preset) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                    GardenText(preset.titleZh, color = GardenPalette.inkPrimary, size = 15.sp, bold = true)
-                    GardenText(preset.subtitleZh, color = GardenPalette.inkSoft, size = 12.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.weight(1f)) {
+                    GardenText(preset.titleZh, color = GardenPalette.inkPrimary, size = 14.sp, bold = true)
+                    GardenText(preset.subtitleZh, color = GardenPalette.inkSoft, size = 11.sp)
                 }
                 Box(
                     modifier = Modifier
                         .clip(PillShape)
                         .background(GardenPalette.wellBg)
                         .border(1.dp, GardenPalette.borderSubtle, PillShape)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     GardenText(
                         "${preset.recommendedStyle.titleZh.take(2)}·${preset.recommendedTime.titleZh}",
                         color = GardenPalette.amber,
-                        size = 12.sp,
+                        size = 11.sp,
                         bold = true,
                     )
                 }
@@ -211,7 +252,7 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
 
     // 2. 3 Architectural Styles with Swatches
     GardenSectionTitle("建筑美学风格", badge = state.style.titleZh)
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         IsleStyle.entries.forEach { style ->
             val active = state.style == style
             val resolved = IsleThemeResolver.resolve(style, TimeOfDay.DAY)
@@ -228,13 +269,13 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
                     .background(if (active) GardenPalette.jadeDeep else GardenPalette.cardBg)
                     .border(1.dp, if (active) GardenPalette.jade else GardenPalette.borderSubtle, CardShape)
                     .clickable { IsleCraftStore.setStyle(style) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    GardenText(style.titleZh, color = GardenPalette.inkPrimary, size = 15.sp, bold = true)
-                    GardenText(style.subtitleZh, color = GardenPalette.inkMuted, size = 12.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    GardenText(style.titleZh, color = GardenPalette.inkPrimary, size = 14.sp, bold = true)
+                    GardenText(style.subtitleZh, color = GardenPalette.inkMuted, size = 11.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     swatches.forEach { rgb ->
@@ -283,8 +324,8 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
         }
     }
 
-    // 4. Real-time 7-bucket + E2E SDK Upload telemetry (explicitly separating Kotlin compute vs SDK upload)
-    val m = state.renderBuildResult.metrics
+    // 4. Clean Poetic Island Summary (no developer GPU jargon in Tab 1!)
+    val m = state.buildResult.metrics
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -294,23 +335,14 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        GardenText("7 材质桶 + 3 常驻氛围实测遥测", color = GardenPalette.jade, size = 13.sp, bold = true)
+        GardenText("岛境物候志", color = GardenPalette.jade, size = 13.sp, bold = true)
         GardenText(
-            String.format(
-                Locale.US,
-                "内核重建 %.2f ms · SDK上传 %.2f ms · 端到端 %.2f ms",
-                m.buildTimeMs, state.lastSdkUploadMs, state.lastE2eUpdateMs,
-            ),
+            "最高 ${m.maxStoryLevel} 层 · 拱桥 ${m.archBridgeCount} 座 · 亭阁 ${m.evolvedPavilionCount} 处 · 垂瀑 ${m.waterfallCount} 股 · 红灯 ${m.lanternCount} 盏",
             color = GardenPalette.inkPrimary,
             size = 12.sp,
         )
         GardenText(
-            "${m.totalTriangles} 面 · ${m.totalVertices} 顶点 · 最高 ${state.buildResult.metrics.maxStoryLevel} 层 · 垂瀑 ${state.buildResult.metrics.waterfallCount} 股",
-            color = GardenPalette.inkSoft,
-            size = 12.sp,
-        )
-        GardenText(
-            "地块 ${state.buildResult.metrics.totalOccupied} 格（石 ${state.buildResult.metrics.stoneCount} · 水 ${state.buildResult.metrics.waterCount} · 屋 ${state.buildResult.metrics.houseCount} · 亭 ${state.buildResult.metrics.pavilionCount} · 木 ${state.buildResult.metrics.treeCount}）",
+            "地块 ${m.totalOccupied} 格（石 ${m.stoneCount} · 水 ${m.waterCount} · 屋 ${m.houseCount} · 亭 ${m.pavilionCount} · 木 ${m.treeCount}）",
             color = GardenPalette.inkMuted,
             size = 11.sp,
         )
@@ -320,7 +352,7 @@ private fun AtmosphereTabContent(state: IsleCraftUiState) {
 @Composable
 private fun PoeticCardsTabContent(state: IsleCraftUiState) {
     GardenText(
-        "完成任意景观构图条件即可点亮「成境」朱砂印章，无失败惩罚。",
+        "完成任意构图即可点亮「成境」朱砂印章；轻点未完成印章，可自动定位推荐落子处。",
         color = GardenPalette.inkSoft,
         size = 13.sp,
         maxLines = 2,
@@ -331,8 +363,9 @@ private fun PoeticCardsTabContent(state: IsleCraftUiState) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(CardShape)
-                .background(if (done) Color(0xFF1A2F2C) else GardenPalette.cardBg)
+                .background(if (done) Color(0xE61A2F2C) else GardenPalette.cardBg)
                 .border(1.dp, if (done) GardenPalette.jade else GardenPalette.borderSubtle, CardShape)
+                .clickable(enabled = !done) { IsleCraftStore.focusCardHint(status.card.id) }
                 .padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -350,8 +383,8 @@ private fun PoeticCardsTabContent(state: IsleCraftUiState) {
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     GardenText(
-                        text = if (done) "成境" else "营造中",
-                        color = if (done) GardenPalette.vermilion else GardenPalette.inkMuted,
+                        text = if (done) "成境" else "定位落子 →",
+                        color = if (done) GardenPalette.vermilion else GardenPalette.jade,
                         size = 12.sp,
                         bold = true,
                     )
@@ -384,13 +417,14 @@ private fun PoeticCardsTabContent(state: IsleCraftUiState) {
 private fun RulesEncyclopediaTabContent(state: IsleCraftUiState) {
     val metrics = state.buildResult.metrics
     val counts = metrics.ruleCounts
+    val totalRules = EvolutionRule.entries.size
     GardenSectionTitle(
-        title = "12 条东方建筑语法图鉴",
-        badge = "已点亮 ${metrics.activeRules.size}/12",
+        title = "$totalRules 条东方建筑语法图鉴",
+        badge = "已点亮 ${metrics.activeRules.size}/$totalRules",
         badgeColor = GardenPalette.jade,
     )
     GardenText(
-        "所有建筑细部由纯 Kotlin 三维邻接语法实时推演，落子即触发计数并高亮新点亮规则。",
+        "所有建筑细部由纯 Kotlin 三维邻接语法实时推演，落子即触发计数并高亮新点亮规则；底层支持可插拔规则扩展注册。",
         color = GardenPalette.inkSoft,
         size = 12.sp,
         maxLines = 2,
@@ -406,7 +440,7 @@ private fun RulesEncyclopediaTabContent(state: IsleCraftUiState) {
                 .background(
                     when {
                         newlyLit -> GardenPalette.amberDeep
-                        lit -> Color(0xFF172C2A)
+                        lit -> Color(0xE6172C2A)
                         else -> GardenPalette.cardBg
                     },
                 )
@@ -462,11 +496,30 @@ private fun RulesEncyclopediaTabContent(state: IsleCraftUiState) {
             }
         }
     }
+    if (metrics.extensionRuleCounts.isNotEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(GardenPalette.wellBg)
+                .border(1.dp, GardenPalette.jade, CardShape)
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            GardenText("已注册可插拔扩展规则", color = GardenPalette.jade, size = 12.sp, bold = true)
+            metrics.extensionRuleCounts.forEach { (id, cnt) ->
+                GardenText("$id · 触发 ×$cnt", color = GardenPalette.inkSoft, size = 11.sp)
+            }
+        }
+    }
 }
 
 @Composable
 private fun ExportTabContent(state: IsleCraftUiState) {
     val context = LocalContext.current
+    val telemetry by IsleCraftStore.telemetryState.collectAsState()
+    var showDevTelemetry by remember { mutableStateOf(false) }
+
     val m = state.buildResult.metrics
     val liveCode = remember(state.grid, state.style, state.timeOfDay) {
         IsleExporter.computeBlueprintCode(
@@ -474,37 +527,64 @@ private fun ExportTabContent(state: IsleCraftUiState) {
         )
     }
 
-    GardenSectionTitle("实体化与蓝图体检", badge = liveCode, badgeColor = GardenPalette.amber)
+    GardenSectionTitle(
+        title = "实体化与蓝图体检",
+        badge = if (state.exportInFlight) "导出中..." else liveCode,
+        badgeColor = GardenPalette.amber,
+    )
     GardenText(
-        "一键导出 7 材质分组 .OBJ、150 mm 比例 .STL 渲染网格或数 KB 稀疏 .isle.json，并生成精确包围盒与材质体检回执。",
+        "后台异步导出全彩 28 色 .OBJ+.MTL、紧凑 Binary .STL 渲染网格（150 mm 比例）或数 KB 稀疏 .isle.json 蓝图。",
         color = GardenPalette.inkSoft,
         size = 12.sp,
         maxLines = 3,
     )
 
     ExportActionCard(
-        title = "导出 Wavefront .OBJ 模型",
-        desc = "按 7 个材质桶分组（岩/水/墙/瓦/木/林/灯），适合 Blender / Unity 直接上色渲染",
+        title = "导出全彩 .OBJ + .MTL 模型",
+        desc = "自动输出 28 色材质带与月夜自发光 .MTL，直接拖入 Blender / Unity 即显水墨粉墙黛瓦",
         accent = GardenPalette.jade,
+        enabled = !state.exportInFlight,
     ) { IsleCraftStore.exportArtifact(context, ExportFormat.OBJ) }
 
     ExportActionCard(
-        title = "导出 ASCII .STL 渲染网格",
-        desc = "按满宽 10 格约 150 mm 比例导出 7 桶合并网格，用于 3D 预览与切片前处理",
+        title = "导出 Binary .STL 渲染网格",
+        desc = "紧凑二进制格式，按满宽 10 格 150 mm 比例导出 7 桶合并渲染网，用于 3D 预览与切片前处理",
         accent = GardenPalette.amber,
+        enabled = !state.exportInFlight,
     ) { IsleCraftStore.exportArtifact(context, ExportFormat.STL) }
 
     ExportActionCard(
         title = "保存 .isle.json 蓝图",
         desc = "仅数 KB 稀疏体素与氛围配置，附带蓝图校验码 $liveCode",
         accent = GardenPalette.jade,
+        enabled = !state.exportInFlight,
     ) { IsleCraftStore.exportArtifact(context, ExportFormat.JSON) }
 
     ExportActionCard(
         title = "从最近 .isle.json 蓝图恢复",
         desc = "验证本地保存的 JSON 蓝图无损回读与即刻重构",
         accent = GardenPalette.vermilion,
+        enabled = !state.exportInFlight,
     ) { IsleCraftStore.importLatestJson(context) }
+
+    // Clipboard Blueprint Share Row
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            GardenChip(
+                label = "复制 JSON 到剪贴板",
+                compact = true,
+            ) { IsleCraftStore.copyBlueprintJsonToClipboard(context) }
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            GardenChip(
+                label = "从剪贴板导入蓝图",
+                compact = true,
+            ) { IsleCraftStore.importBlueprintFromClipboard(context) }
+        }
+    }
 
     val report = state.lastExportReport
     if (report != null || state.lastExportSummary != null) {
@@ -564,6 +644,62 @@ private fun ExportTabContent(state: IsleCraftUiState) {
             maxLines = 2,
         )
     }
+
+    // Collapsible Developer Performance Telemetry Drawer (moved cleanly out of Tab 1)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(GardenPalette.wellBg)
+            .border(1.dp, GardenPalette.borderSubtle, CardShape)
+            .padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showDevTelemetry = !showDevTelemetry },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GardenText("开发者性能遥测", color = GardenPalette.inkSoft, size = 13.sp, bold = true)
+            GardenText(if (showDevTelemetry) "收起 ▲" else "展开 ▼", color = GardenPalette.jade, size = 12.sp, bold = true)
+        }
+        if (showDevTelemetry) {
+            val frameSnap = IsleFrameMonitor.snapshot()
+            GardenText(
+                String.format(
+                    Locale.US,
+                    "通道 %s · 脏桶 %d/7 · 内核 %.2f ms · 上传 %.2f ms · E2E %.2f ms",
+                    telemetry.lastUploaderMode,
+                    telemetry.lastDirtyBuckets,
+                    telemetry.lastKotlinRebuildMs,
+                    telemetry.lastSdkUploadMs,
+                    telemetry.lastE2eUpdateMs,
+                ),
+                color = GardenPalette.inkPrimary,
+                size = 11.sp,
+                maxLines = 2,
+            )
+            GardenText(
+                String.format(
+                    Locale.US,
+                    "UI 帧间隔 (n=%d): avg %.2f ms · p95 %.2f ms · est %.1f Hz",
+                    frameSnap.sampleCount,
+                    frameSnap.avgMs,
+                    frameSnap.p95Ms,
+                    frameSnap.estimatedHz,
+                ),
+                color = GardenPalette.inkSoft,
+                size = 11.sp,
+            )
+            GardenText(
+                "三角面 ${state.renderBuildResult.metrics.totalTriangles} · 顶点 ${state.renderBuildResult.metrics.totalVertices}",
+                color = GardenPalette.inkMuted,
+                size = 11.sp,
+            )
+        }
+    }
 }
 
 @Composable
@@ -571,15 +707,16 @@ private fun ExportActionCard(
     title: String,
     desc: String,
     accent: Color,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(GardenPalette.cardBg)
-            .border(1.dp, accent.copy(alpha = 0.65f), CardShape)
-            .clickable(onClick = onClick)
+            .background(if (enabled) GardenPalette.cardBg else Color(0xFF131D22))
+            .border(1.dp, accent.copy(alpha = if (enabled) 0.65f else 0.25f), CardShape)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {

@@ -52,6 +52,14 @@ object IsleEvolutionDiff {
             SoundCue.WILLOW_RUSTLE, "水畔垂柳", "柳丝拂水", "风过柳梢，水面添了细纹。")
         event(after.waterStiltCount - before.waterStiltCount, EvolutionRule.WATER_PAVILION_STILTS,
             SoundCue.WATER_DROP, "水榭吊脚", "木柱凌波", "木桩托起半间临水楼。")
+        val firstArchEvent = events.firstOrNull { !it.isCardUnlock }
+        if (unlocked.isNotEmpty() && firstArchEvent != null && events.isNotEmpty()) {
+            val topCardToast = events[0]
+            val archShort = firstArchEvent.headlineZh.removePrefix("「").removeSuffix("」")
+            events[0] = topCardToast.copy(
+                detailZh = "同步演化：$archShort｜${topCardToast.detailZh}",
+            )
+        }
         val primary = events.firstOrNull()
         val cue = primary?.soundCue ?: when (placedCell) {
             CellType.WATER -> SoundCue.WATER_DROP

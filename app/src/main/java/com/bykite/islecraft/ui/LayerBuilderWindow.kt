@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bykite.islecraft.IsleCraftStore
 import com.bykite.islecraft.islecore.*
+import kotlinx.coroutines.delay
 
 private val LAYER_LABELS = listOf(
     "L0 岛基水岸",
@@ -38,39 +39,63 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
     val grid = state.grid
     val metrics = state.buildResult.metrics
     val cursor = state.cursor
+    val totalRules = EvolutionRule.entries.size
+
+    // Two-tap destructive safety guard on Clear Island (auto-resets after 3s)
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmClear) {
+        if (confirmClear) {
+            delay(3000L)
+            confirmClear = false
+        }
+    }
 
     Column(
         modifier = modifier
             .clip(PanelShape)
             .background(GardenPalette.panelBg)
             .border(1.dp, GardenPalette.borderSubtle, PanelShape)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        // Header: Title + Undo/Redo/Clear
+        // Header: Title + Undo/Redo/2-Tap Clear
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                GardenText("分层筑境蓝图", color = GardenPalette.inkPrimary, size = 20.sp, bold = true)
+                GardenText("分层筑境蓝图", color = GardenPalette.inkPrimary, size = 19.sp, bold = true)
                 GardenText(
-                    "左窗精准分层落子，与中窗 3D 光框及剖面实时联动",
+                    "悬停预瞄 3D 光框 · 落子实时演化建筑细部",
                     color = GardenPalette.inkMuted,
                     size = 12.sp,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GardenChip("撤销", enabled = state.canUndo, compact = true) { IsleCraftStore.undo() }
-                GardenChip("重做", enabled = state.canRedo, compact = true) { IsleCraftStore.redo() }
+                GardenChip("撤销", enabled = state.canUndo, compact = true) {
+                    confirmClear = false
+                    IsleCraftStore.undo()
+                }
+                GardenChip("重做", enabled = state.canRedo, compact = true) {
+                    confirmClear = false
+                    IsleCraftStore.redo()
+                }
                 GardenChip(
-                    "清空",
+                    label = if (confirmClear) "确认清空?" else "清空",
+                    active = confirmClear,
                     accent = GardenPalette.vermilion,
                     accentFill = GardenPalette.vermilionDeep,
                     enabled = metrics.totalOccupied > 0,
                     compact = true,
-                ) { IsleCraftStore.clearIsland() }
+                ) {
+                    if (confirmClear) {
+                        confirmClear = false
+                        IsleCraftStore.clearIsland()
+                    } else {
+                        confirmClear = true
+                    }
+                }
             }
         }
 
@@ -138,7 +163,67 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
             }
         }
 
-        // Interactive 10x10 Blueprint Canvas
+        // Compact "江南四笔" Discovery Strip / Inspiration Spark Bar
+        val activeHint = state.discoveryHint
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(if (activeHint != null) GardenPalette.amberDeep else GardenPalette.cardBg)
+                .border(
+                    1.dp,
+                    if (activeHint != null) GardenPalette.amber else GardenPalette.borderSubtle,
+                    CardShape,
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (activeHint != null) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    GardenText(
+                        "${activeHint.badgeZh} · ${activeHint.titleZh}",
+                        color = GardenPalette.amber,
+                        size = 12.sp,
+                        bold = true,
+                    )
+                    GardenText(
+                        activeHint.instructionZh,
+                        color = GardenPalette.inkPrimary,
+                        size = 11.sp,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    GardenChip(
+                        label = if (activeHint.targetTime != null) "启灯" else "定位",
+                        active = true,
+                        accent = GardenPalette.amber,
+                        accentFill = Color(0xFF6B4A1B),
+                        compact = true,
+                    ) { IsleCraftStore.focusHint(activeHint) }
+                    GardenChip(
+                        label = "跳过",
+                        compact = true,
+                    ) { IsleCraftStore.dismissDiscoveryGuide() }
+                }
+            } else {
+                GardenText(
+                    "已通江南四笔 · 轻点获取下一处高光营造建议",
+                    color = GardenPalette.inkSoft,
+                    size = 12.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                GardenChip(
+                    label = "灵感一笔",
+                    active = true,
+                    accent = GardenPalette.jade,
+                    accentFill = GardenPalette.jadeDeep,
+                    compact = true,
+                ) { IsleCraftStore.triggerInspirationSpark() }
+            }
+        }
+
+        // Interactive 10x10 Blueprint Canvas with Hover-to-3D Cursor Sync
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -149,13 +234,12 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                     if (state.cutawayEnabled) GardenPalette.amber.copy(alpha = 0.7f) else GardenPalette.borderSubtle,
                     CardShape,
                 )
-                .padding(10.dp),
+                .padding(9.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Top bar inside blueprint well: active layer label + Layer Cutaway toggle
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -170,9 +254,9 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             if (state.firstBridgeGuide.active) {
                                 state.firstBridgeGuide.promptZh(layer, state.selectedBrush)
                             } else if (layer > 0) {
-                                "浅框=L${layer - 1}支撑位 · 青框=3D光框位置"
+                                "浅框=L${layer - 1}支撑位 · 金框=推荐/光框位"
                             } else {
-                                "底层 L0 自动生长浮岩底锥与垂瀑"
+                                "底层 L0 自动生长浮岩底锥、碎岩与垂瀑"
                             },
                             color = if (state.firstBridgeGuide.active) GardenPalette.amber else GardenPalette.inkMuted,
                             size = 11.sp,
@@ -199,17 +283,23 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             val hasBelowSupport = layer > 0 && below != CellType.EMPTY
                             val isFocused = cursor != null && cursor.x == x && cursor.y == layer && cursor.z == z
                             val isGuideTarget = state.firstBridgeGuide.isTargetCell(layer, x, z, grid)
+                            val isHintTarget = activeHint != null &&
+                                activeHint.targetTime == null &&
+                                activeHint.y == layer &&
+                                activeHint.x == x &&
+                                activeHint.z == z &&
+                                cell == CellType.EMPTY
 
                             val fill = when {
                                 cell != CellType.EMPTY -> cellFillColor(cell)
-                                isGuideTarget -> Color(0xFF3A2E14)
+                                isGuideTarget || isHintTarget -> Color(0xFF3A2E14)
                                 hasBelowSupport -> Color(0xFF1D3038)
                                 else -> GardenPalette.cellEmpty
                             }
                             val stroke = when {
-                                isGuideTarget -> GardenPalette.amber
+                                isGuideTarget || isHintTarget -> GardenPalette.amber
                                 isFocused && cursor!!.isErase -> GardenPalette.vermilion
-                                isFocused -> GardenPalette.amber
+                                isFocused -> GardenPalette.jade
                                 cell != CellType.EMPTY -> Color(0x55FFFFFF)
                                 hasBelowSupport -> Color(0xFF436570)
                                 else -> Color(0xFF20323A)
@@ -217,26 +307,47 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(41.dp)
+                                    .height(38.dp)
                                     .clip(CellShape)
                                     .background(fill)
-                                    .border(if (isFocused || isGuideTarget) 2.dp else 1.dp, stroke, CellShape)
+                                    .border(if (isFocused || isGuideTarget || isHintTarget) 2.dp else 1.dp, stroke, CellShape)
                                     .semantics(mergeDescendants = true) {
                                         contentDescription = "格网_${x}_${z}"
                                     }
-                                    .clickable(role = Role.Button) { IsleCraftStore.tapCell(x, z) },
+                                    .pointerInput(x, z) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                when (ev.type) {
+                                                    PointerEventType.Enter -> IsleCraftStore.setHoverCell(x, z)
+                                                    PointerEventType.Exit -> IsleCraftStore.setHoverCell(null, null)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .clickable(role = Role.Button) {
+                                        confirmClear = false
+                                        IsleCraftStore.tapCell(x, z)
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (cell != CellType.EMPTY) {
                                     GardenText(
                                         text = cell.shortZh,
                                         color = cellTextColor(cell),
-                                        size = 14.sp,
+                                        size = 13.sp,
                                         bold = true,
                                     )
                                 } else if (isGuideTarget) {
                                     GardenText(
                                         text = "桥+",
+                                        color = GardenPalette.amber,
+                                        size = 12.sp,
+                                        bold = true,
+                                    )
+                                } else if (isHintTarget) {
+                                    GardenText(
+                                        text = "荐",
                                         color = GardenPalette.amber,
                                         size = 12.sp,
                                         bold = true,
@@ -284,7 +395,7 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(19.dp)
+                            .size(18.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(cellFillColor(brush))
                             .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(6.dp)),
@@ -306,18 +417,18 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                 .clip(CardShape)
                 .background(GardenPalette.cardBg)
                 .border(1.dp, GardenPalette.borderSubtle, CardShape)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            GardenText(state.lastActionNote, color = GardenPalette.amber, size = 13.sp, bold = true, maxLines = 2)
+            GardenText(state.lastActionNote, color = GardenPalette.amber, size = 12.sp, bold = true, maxLines = 2)
             GardenText(
-                "已激活规则 (${metrics.activeRules.size}/12)：" +
+                "已激活规则 (${metrics.activeRules.size}/$totalRules)：" +
                     "拱桥×${metrics.archBridgeCount} · 亭阁×${metrics.evolvedPavilionCount} · " +
                     "垂瀑×${metrics.waterfallCount} · 马头墙×${metrics.horseHeadGableCount} · " +
                     "花窗×${metrics.windowCount} · 红灯×${metrics.lanternCount}",
                 color = GardenPalette.inkSoft,
-                size = 12.sp,
+                size = 11.sp,
                 maxLines = 2,
             )
         }

@@ -22,9 +22,9 @@ import com.pico.spatial.ui.design.Text
  * Original Oriental ink-celadon & warm lantern design system for IsleCraft.
  */
 internal object GardenPalette {
-    val panelBg = Color(0xF6111B20)      // Deep Jiangnan pine-ink glass
-    val cardBg = Color(0xFF18262D)       // Elevated slate-jade card
-    val wellBg = Color(0xFF0E161A)       // Inset blueprint well
+    val panelBg = Color(0xE8101A1F)      // Translucent Jiangnan pine-ink glass
+    val cardBg = Color(0xE618262D)       // Translucent elevated slate-jade card
+    val wellBg = Color(0xD90E161A)       // Deep inset blueprint well
     val borderSubtle = Color(0xFF2B414B) // Soft celadon hairline
     val borderGlow = Color(0xFF56D4BE)   // Jade focus border
 
@@ -115,11 +115,12 @@ fun GardenChip(
     }
     Box(
         modifier = Modifier
+            .heightIn(min = if (compact) 36.dp else 44.dp)
             .clip(PillShape)
             .background(bg)
             .border(1.dp, stroke, PillShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 7.dp),
+            .padding(horizontal = if (compact) 10.dp else 13.dp, vertical = if (compact) 6.dp else 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         GardenText(label, color = fg, size = if (compact) 13.sp else 14.sp, bold = active)

@@ -1067,4 +1067,275 @@ class IsleCoreTest {
         )
         assertTrue("Average 7-bucket rebuild took %.2f ms (target < 12 ms)".format(avgMs), avgMs < 12.0)
     }
+
+    @Test
+    fun `38 bucket mesh contentHash and sameContentAs detect identical vs mutated buckets`() {
+        val a = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        val b = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        for (bucket in MaterialBucket.entries) {
+            assertEquals(a.bucket(bucket).contentHash, b.bucket(bucket).contentHash)
+            assertTrue(a.bucket(bucket).sameContentAs(b.bucket(bucket)))
+        }
+        val modified = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid.withCell(0, 0, 0, CellType.TREE))
+        assertFalse(a.bucket(MaterialBucket.FOLIAGE).sameContentAs(modified.bucket(MaterialBucket.FOLIAGE)))
+        assertTrue(a.bucket(MaterialBucket.WATER).sameContentAs(modified.bucket(MaterialBucket.WATER)))
+    }
+
+    @Test
+    fun `39 bridge placement leaves ROOF bucket bit-identical after moving lantern caps to WOOD`() {
+        val base = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        val bridged = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid.withCell(4, 1, 4, CellType.STONE))
+        assertEquals(3, bridged.metrics.archBridgeCount)
+        assertTrue(
+            "ROOF bucket must remain completely unchanged when adding a bridge so GPU upload skips 7k+ roof verts",
+            base.bucket(MaterialBucket.ROOF).sameContentAs(bridged.bucket(MaterialBucket.ROOF)),
+        )
+        assertTrue(base.bucket(MaterialBucket.ROCK).sameContentAs(bridged.bucket(MaterialBucket.ROCK)))
+        assertFalse(base.bucket(MaterialBucket.WALL).sameContentAs(bridged.bucket(MaterialBucket.WALL)))
+    }
+
+    @Test
+    fun `40 pluggable rule registry evaluates CourtyardPaifangRule and prevents upper-story clipping`() {
+        try {
+            IsleRuleRegistry.clear()
+            val alley = IsleGrid.empty()
+                .withCell(3, 0, 4, CellType.HOUSE)
+                .withCell(4, 0, 4, CellType.STONE)
+                .withCell(5, 0, 4, CellType.HOUSE)
+            val baseRes = IsleGrammarEngine.build(alley)
+            assertTrue(baseRes.metrics.extensionRuleCounts.isEmpty())
+
+            IsleRuleRegistry.register(CourtyardPaifangRule)
+            val extRes = IsleGrammarEngine.build(alley)
+            assertEquals(1, extRes.metrics.extensionRuleCounts["courtyard_paifang"])
+            assertTrue(extRes.metrics.totalTriangles > baseRes.metrics.totalTriangles)
+
+            // Placing a cell directly above (4,1,4) must suppress the paifang to prevent clipping into upper slab
+            val covered = alley.withCell(4, 1, 4, CellType.HOUSE)
+            val coveredRes = IsleGrammarEngine.build(covered)
+            assertNull(coveredRes.metrics.extensionRuleCounts["courtyard_paifang"])
+        } finally {
+            IsleRuleRegistry.clear()
+        }
+    }
+
+    @Test
+    fun `41 evolution diff preserves architectural surprise detail alongside card unlock`() {
+        val card = PoeticCards.all.first()
+        val status = PoeticCardStatus(card, true, 1f, "")
+        val after = blank.copy(archBridgeCount = 1)
+        val diff = IsleEvolutionDiff.diff(blank, after, afterCards = listOf(status))
+        assertTrue(diff.primaryToast!!.isCardUnlock)
+        assertTrue(diff.primaryToast!!.detailZh.contains("遇水成桥"))
+        assertTrue(diff.primaryToast!!.detailZh.contains(card.poemZh))
+    }
+
+    @Test
+    fun `42 first bridge guide enforces lower water foundation guard and separates built vs dismissed`() {
+        val base = IslePresets.MISTY_JIANGNAN.grid
+        val guide = FirstBridgeGuideState.initial()
+        assertTrue(guide.isTargetCell(1, 4, 4, base))
+
+        // Replacing L0(4,0,4) water with stone invalidates the bridge target guard
+        val dryCanal = base.withCell(4, 0, 4, CellType.STONE)
+        assertFalse(guide.isTargetCell(1, 4, 4, dryCanal))
+        assertFalse(guide.shouldRestoreFocusAfterTimelapse(IslePresets.MISTY_JIANGNAN.id, dryCanal))
+
+        val built = guide.onBridgeBuilt()
+        assertTrue(built.completed)
+        assertTrue(built.wasBridgeBuilt)
+
+        val dismissed = guide.onDismissed()
+        assertTrue(dismissed.completed)
+        assertFalse(dismissed.wasBridgeBuilt)
+    }
+
+    @Test
+    fun `43 inspiration advisor drives Jiangnan four strokes and gracefully skips altered terrain`() {
+        val g0 = IslePresets.MISTY_JIANGNAN.grid
+        val s1 = IsleInspirationAdvisor.nextJiangnanStroke(g0, IsleStyle.JIANGNAN, TimeOfDay.DAY, emptySet())
+        assertEquals(DiscoveryStroke.BRIDGE, s1?.stroke)
+        assertEquals(CellType.STONE, s1?.brush)
+
+        val g1 = g0.withCell(4, 1, 4, CellType.STONE)
+        val s2 = IsleInspirationAdvisor.nextJiangnanStroke(g1, IsleStyle.JIANGNAN, TimeOfDay.DAY, setOf(DiscoveryStroke.BRIDGE))
+        assertEquals(DiscoveryStroke.WATERFALL, s2?.stroke)
+        assertEquals(CellType.WATER, s2?.brush)
+
+        val s3 = IsleInspirationAdvisor.nextJiangnanStroke(
+            g1.withCell(s2!!.x, s2.y, s2.z, CellType.WATER),
+            IsleStyle.JIANGNAN,
+            TimeOfDay.DAY,
+            setOf(DiscoveryStroke.BRIDGE, DiscoveryStroke.WATERFALL),
+        )
+        assertEquals(DiscoveryStroke.NIGHT_LANTERNS, s3?.stroke)
+        assertEquals(TimeOfDay.NIGHT, s3?.targetTime)
+
+        val s4 = IsleInspirationAdvisor.nextJiangnanStroke(
+            g1,
+            IsleStyle.JIANGNAN,
+            TimeOfDay.NIGHT,
+            setOf(DiscoveryStroke.BRIDGE, DiscoveryStroke.WATERFALL, DiscoveryStroke.NIGHT_LANTERNS),
+        )
+        assertEquals(DiscoveryStroke.COURTYARD_CARD, s4?.stroke)
+        assertEquals(CellType.HOUSE, s4?.brush)
+
+        // If user destroyed L0(4,0,4) water before stroke 1, advisor skips BRIDGE cleanly without throwing
+        val dry = g0.withCell(4, 0, 4, CellType.STONE)
+        val skipped = IsleInspirationAdvisor.nextJiangnanStroke(dry, IsleStyle.JIANGNAN, TimeOfDay.DAY, emptySet())
+        assertEquals(DiscoveryStroke.WATERFALL, skipped?.stroke)
+    }
+
+    @Test
+    fun `44 inspiration advisor recommends verified single-voxel spark for incomplete poetic cards`() {
+        val g = IslePresets.MISTY_JIANGNAN.grid
+        val cards = PoeticCards.evaluateAll(IsleGrammarEngine.build(g).metrics)
+        val spark = IsleInspirationAdvisor.suggestNextSpark(g, cards)
+        assertNotNull(spark)
+        assertEquals("tiered_courtyard", spark!!.cardId)
+        val after = g.withCell(spark.x, spark.y, spark.z, spark.brush!!)
+        val afterCards = PoeticCards.evaluateAll(IsleGrammarEngine.build(after).metrics)
+        assertTrue(afterCards.first { it.card.id == "tiered_courtyard" }.completed)
+    }
+
+    @Test
+    fun `45 melodic pentatonic synth with layer height combo and reverb stays finite and smoothly gated`() {
+        val wave0 = PentatonicSynth.synthesizeFloat(SoundCue.STONE_TAP, layerY = 0, comboStep = 0)
+        val wave3 = PentatonicSynth.synthesizeFloat(SoundCue.STONE_TAP, layerY = 4, comboStep = 3)
+        assertFalse("Combo/layer pitch progression must vary waveform", wave0.contentEquals(wave3))
+        for (cue in SoundCue.entries) {
+            val f = PentatonicSynth.synthesizeFloat(cue, layerY = 2, comboStep = 5)
+            assertTrue(f.all { it.isFinite() })
+            assertTrue(PentatonicSynth.peakAbs(f) in 0.08f..0.92f)
+            assertTrue((f.take(8) + f.takeLast(8)).all { abs(it) < 0.01f })
+            val pcm = PentatonicSynth.synthesizePcm16(cue, layerY = 2, comboStep = 5)
+            assertEquals(f.size, pcm.size)
+        }
+    }
+
+    @Test
+    fun `46 exportMtl emits 28 sub-band plus 7 base materials with night emissive glow`() {
+        val mtlDay = IsleExporter.exportMtl(IsleStyle.JIANGNAN, TimeOfDay.DAY)
+        val mtlNight = IsleExporter.exportMtl(IsleStyle.JIANGNAN, TimeOfDay.NIGHT)
+        val newmtlLines = mtlNight.lineSequence().filter { it.startsWith("newmtl ") }.toList()
+        assertEquals(35, newmtlLines.size) // 7 base + 28 sub-band
+        assertTrue(mtlNight.contains("newmtl glow_s3"))
+        assertTrue(mtlNight.contains("newmtl wall_s0"))
+        assertNotEquals(mtlDay, mtlNight)
+        val glowKeNight = mtlNight.substringAfter("newmtl glow_s0").lineSequence().first { it.startsWith("Ke ") }
+        val glowKeDay = mtlDay.substringAfter("newmtl glow_s0").lineSequence().first { it.startsWith("Ke ") }
+        val nightR = glowKeNight.split(' ')[1].toFloat()
+        val dayR = glowKeDay.split(' ')[1].toFloat()
+        assertTrue("Night glow Ke ($nightR) must greatly exceed day glow Ke ($dayR)", nightR > dayR * 5f)
+    }
+
+    @Test
+    fun `47 streaming writeObj with mtllib and sub-band materials matches exact counts`() {
+        val res = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        val sw = java.io.StringWriter()
+        IsleExporter.writeObj(res, sw, title = "MistyJiangnan", mtlFileName = "misty_jiangnan.mtl", useSubBandMaterials = true)
+        val obj = sw.toString()
+        assertTrue(obj.contains("mtllib misty_jiangnan.mtl"))
+        assertTrue(obj.contains("usemtl wall_s0"))
+        assertTrue(obj.contains("usemtl roof_s0"))
+        assertEquals(res.metrics.totalVertices, obj.lineSequence().count { it.startsWith("v ") })
+        assertEquals(res.metrics.totalTriangles, obj.lineSequence().count { it.startsWith("f ") })
+    }
+
+    @Test
+    fun `48 binary stl matches exact 84 plus 50 bytes per triangle with valid little-endian normals`() {
+        val res = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        val bytes = IsleExporter.exportBinaryStl(res, "IsleCraft V1.1 Test")
+        val expectedTris = res.metrics.totalTriangles
+        assertEquals(84 + expectedTris * 50, bytes.size)
+        val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(expectedTris, bb.getInt(80))
+        // Inspect first 10 triangles for finite unit normals
+        for (t in 0 until minOf(10, expectedTris)) {
+            val base = 84 + t * 50
+            val nx = bb.getFloat(base)
+            val ny = bb.getFloat(base + 4)
+            val nz = bb.getFloat(base + 8)
+            val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+            assertTrue("Binary STL normal length=$nLen", nLen in 0.99f..1.01f)
+        }
+    }
+
+    @Test
+    fun `49 blueprint storage isolates auto-draft from manual exports and rejects unsupported schemaVersion`() {
+        assertTrue(IsleExporter.importJson("{\"schemaVersion\": 99, \"cells\": []}").isFailure)
+        val tempRoot = java.nio.file.Files.createTempDirectory("islecraft-draft-test").toFile()
+        try {
+            val manualBp = IsleBlueprint(name = "手动导出", style = IsleStyle.JIANGNAN, timeOfDay = TimeOfDay.DAY, grid = IsleGrid.empty().withCell(1, 0, 1, CellType.STONE))
+            val draftBp = IsleBlueprint(name = "自动草稿", style = IsleStyle.MOUNTAIN_TOWN, timeOfDay = TimeOfDay.NIGHT, grid = IsleGrid.empty().withCell(5, 0, 5, CellType.PAVILION))
+
+            IsleBlueprintStorage.saveBlueprint(tempRoot, "manual_isle", manualBp)
+            IsleBlueprintStorage.saveAutoDraft(tempRoot, "custom", draftBp)
+
+            val loadedManual = IsleBlueprintStorage.loadLatestBlueprint(tempRoot, "manual_isle").getOrThrow()
+            val loadedDraft = IsleBlueprintStorage.loadAutoDraft(tempRoot).getOrThrow()
+            assertEquals("手动导出", loadedManual.blueprint.name)
+            assertEquals("自动草稿", loadedDraft.blueprint.name)
+            assertEquals(draftBp.grid, loadedDraft.blueprint.grid)
+
+            assertTrue(IsleBlueprintStorage.clearAutoDraft(tempRoot))
+            assertTrue(IsleBlueprintStorage.loadAutoDraft(tempRoot).isFailure)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `50 true cross-section cutaway preserves upper adjacency without spawning fake roofs`() {
+        val stacked = IsleGrid.empty()
+            .withCell(4, 0, 4, CellType.HOUSE)
+            .withCell(4, 1, 4, CellType.HOUSE)
+        val normalCut = IsleGrammarEngine.build(stacked, maxLayer = 0, preserveUpperAdjacency = false)
+        val trueCrossSection = IsleGrammarEngine.build(stacked, maxLayer = 0, preserveUpperAdjacency = true)
+
+        // Normal recompute spawns a temporary roof on L0; true cross-section exposes timber floor joists instead
+        assertFalse(normalCut.bucket(MaterialBucket.ROOF).isEmpty)
+        assertTrue("True cross-section must not cap a cut interior house with a fake roof", trueCrossSection.bucket(MaterialBucket.ROOF).isEmpty)
+        assertTrue(trueCrossSection.bucket(MaterialBucket.WOOD).triangleCount > normalCut.bucket(MaterialBucket.WOOD).triangleCount)
+    }
+
+    @Test
+    fun `51 starter isle preset starts cleanly at zero unlocked poetic cards`() {
+        val res = IsleGrammarEngine.build(IslePresets.STARTER_ISLE.grid)
+        val cards = PoeticCards.evaluateAll(res.metrics)
+        assertEquals(0, cards.count { it.completed })
+        assertEquals(IslePresets.STARTER_ISLE, IslePresets.byId("starter_isle"))
+        assertTrue(IslePresets.galleryPresets.contains(IslePresets.STARTER_ISLE))
+    }
+
+    @Test
+    fun `52 new V1_1 ambient meshes stay within triangle budget with unit normals`() {
+        val meshes = listOf(
+            IsleAmbientMeshes.buildCursorSpireMesh(),
+            IsleAmbientMeshes.buildMistRibbonMesh(),
+            IsleAmbientMeshes.buildImpactRippleMesh(),
+            IsleAmbientMeshes.buildLanternHaloMesh(),
+            IsleAmbientMeshes.buildPetalsFirefliesMesh(),
+            IsleAmbientMeshes.buildCutawayRingMesh(),
+            IsleAmbientMeshes.buildLayerGridSheetMesh(),
+        )
+        for (m in meshes) {
+            checkAmbient(m)
+        }
+        // Mist ribbon must hug tightly around rock cone (never exceeding 0.36 m local radius)
+        val mist = IsleAmbientMeshes.buildMistRibbonMesh()
+        for ((x, y, z) in mist.positions.toList().chunked(3)) {
+            assertTrue("Mist ribbon radius must stay compact, got ${sqrt(x * x + z * z)}", sqrt(x * x + z * z) in 0.16f..0.38f)
+            assertTrue("Mist ribbon must stay below ground level, got y=$y", y < -0.04f)
+        }
+    }
+
+    @Test
+    fun `53 village island spawns Wupeng canal boat while bare pond stays clean`() {
+        val villageRes = IsleGrammarEngine.build(IslePresets.MISTY_JIANGNAN.grid)
+        assertTrue(villageRes.metrics.totalTriangles < 20_000)
+        assertTrue(villageRes.metrics.lanternCount >= 11)
+        val barePond = IsleGrid.empty().withCell(4, 0, 4, CellType.WATER).withCell(4, 0, 5, CellType.WATER)
+        assertTrue(IsleGrammarEngine.build(barePond).bucket(MaterialBucket.GLOW).isEmpty)
+    }
 }

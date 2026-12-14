@@ -3,8 +3,8 @@ package com.bykite.islecraft.islecore
 import kotlin.math.*
 
 /**
- * Lightweight primitive vector and per-bucket mesh builder with exact CCW outward face normals.
- * Uses primitive GrowableFloatArray / GrowableIntArray to keep full-island rebuilds < 6 ms.
+ * Lightweight primitive vector and per-bucket mesh builder with exact CCW outward face normals
+ * and 2D band-aware UV coordinates for procedural PBR texture atlases (4 U-bands x full V height).
  */
 data class Vec3(val x: Float, val y: Float, val z: Float) {
     operator fun plus(o: Vec3) = Vec3(x + o.x, y + o.y, z + o.z)
@@ -67,6 +67,28 @@ private class IntBuffer(initialCapacity: Int = 1024) {
 }
 
 internal class BucketMeshBuilder(val bucket: MaterialBucket) {
+    companion object {
+        const val FACE_TOP = 1 shl 0
+        const val FACE_BOTTOM = 1 shl 1
+        const val FACE_FRONT = 1 shl 2  // +Z
+        const val FACE_BACK = 1 shl 3   // -Z
+        const val FACE_RIGHT = 1 shl 4  // +X
+        const val FACE_LEFT = 1 shl 5   // -X
+        const val FACE_ALL = FACE_TOP or FACE_BOTTOM or FACE_FRONT or FACE_BACK or FACE_RIGHT or FACE_LEFT
+
+        private const val BAND_MARGIN = 0.015f
+
+        fun bandMinU(bandU: Float): Float {
+            val band = (bandU * 4f).toInt().coerceIn(0, 3)
+            return band * 0.25f + BAND_MARGIN
+        }
+
+        fun bandMaxU(bandU: Float): Float {
+            val band = (bandU * 4f).toInt().coerceIn(0, 3)
+            return (band + 1) * 0.25f - BAND_MARGIN
+        }
+    }
+
     private val pos = FloatBuffer(2048)
     private val norm = FloatBuffer(2048)
     private val uv = FloatBuffer(1536)
@@ -81,41 +103,83 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
     }
 
     /**
-     * Emits a flat-shaded CCW triangle with exact unit outward normal.
-     * Skips degenerate zero-area triangles safely.
+     * Emits a flat-shaded CCW triangle with exact unit outward normal and uniform UV.
      */
     fun addTri(a: Vec3, b: Vec3, c: Vec3, u: Float = 0.5f, v: Float = 0.5f) {
+        addTexturedTri(a, b, c, u, v, u, v, u, v)
+    }
+
+    /**
+     * Emits a flat-shaded CCW triangle with per-vertex 2D UV coordinates.
+     */
+    fun addTexturedTri(
+        a: Vec3, b: Vec3, c: Vec3,
+        u0: Float, v0: Float,
+        u1: Float, v1: Float,
+        u2: Float, v2: Float,
+    ) {
         val cross = (b - a).cross(c - a)
         val len = cross.length()
         if (len < 1e-9f || len.isNaN() || len.isInfinite()) return
         val n = Vec3(cross.x / len, cross.y / len, cross.z / len)
-        val i0 = pushVertex(a, n, u, v)
-        val i1 = pushVertex(b, n, u, v)
-        val i2 = pushVertex(c, n, u, v)
+        val i0 = pushVertex(a, n, u0, v0)
+        val i1 = pushVertex(b, n, u1, v1)
+        val i2 = pushVertex(c, n, u2, v2)
         idx.add3(i0, i1, i2)
     }
 
     /**
-     * Emits a flat-shaded CCW quad split into two triangles.
+     * Emits a flat-shaded CCW quad split into two triangles with uniform UV.
      */
     fun addQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, u: Float = 0.5f, v: Float = 0.5f) {
+        addTexturedQuad(a, b, c, d, u, v, u, v, u, v, u, v)
+    }
+
+    /**
+     * Emits a flat-shaded CCW quad with per-vertex 2D UV coordinates.
+     */
+    fun addTexturedQuad(
+        a: Vec3, b: Vec3, c: Vec3, d: Vec3,
+        u0: Float, v0: Float,
+        u1: Float, v1: Float,
+        u2: Float, v2: Float,
+        u3: Float, v3: Float,
+    ) {
         val cross = (b - a).cross(c - a)
         val len = cross.length()
         if (len < 1e-9f || len.isNaN() || len.isInfinite()) {
-            addTri(a, c, d, u, v)
+            addTexturedTri(a, c, d, u0, v0, u2, v2, u3, v3)
             return
         }
         val n = Vec3(cross.x / len, cross.y / len, cross.z / len)
-        val i0 = pushVertex(a, n, u, v)
-        val i1 = pushVertex(b, n, u, v)
-        val i2 = pushVertex(c, n, u, v)
-        val i3 = pushVertex(d, n, u, v)
+        val i0 = pushVertex(a, n, u0, v0)
+        val i1 = pushVertex(b, n, u1, v1)
+        val i2 = pushVertex(c, n, u2, v2)
+        val i3 = pushVertex(d, n, u3, v3)
         idx.add3(i0, i1, i2)
         idx.add3(i0, i2, i3)
     }
 
     /**
-     * Axis-aligned box with selectable shade U coordinate and optional top/bottom skipping.
+     * Emits a quad mapped inside the 1/4 horizontal atlas band of [bandU], sweeping V from [vBot] to [vTop]
+     * for baked vertical ambient occlusion and surface texture detail. When [sweepU] is true, U also spans
+     * the safe interior of the band for full 2D procedural texture mapping (bricks, tiles, plaster, caustics).
+     */
+    fun addBandQuad(
+        a: Vec3, b: Vec3, c: Vec3, d: Vec3,
+        bandU: Float,
+        vBot: Float = 0.04f,
+        vTop: Float = 0.96f,
+        sweepU: Boolean = true,
+    ) {
+        val uL = if (sweepU) bandMinU(bandU) else bandU
+        val uR = if (sweepU) bandMaxU(bandU) else bandU
+        addTexturedQuad(a, b, c, d, uL, vBot, uR, vBot, uR, vTop, uL, vTop)
+    }
+
+    /**
+     * Axis-aligned box with selectable shade U coordinate, 6-bit face culling mask,
+     * vertical V-sweep for baked AO, and optional full 2D U-band sweep.
      */
     fun addBox(
         x0: Float, y0: Float, z0: Float,
@@ -124,6 +188,8 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         topU: Float = u,
         includeTop: Boolean = true,
         includeBottom: Boolean = true,
+        sweepU: Boolean = false,
+        faceMask: Int = FACE_ALL,
     ) {
         val p000 = Vec3(x0, y0, z0)
         val p100 = Vec3(x1, y0, z0)
@@ -134,16 +200,28 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         val p111 = Vec3(x1, y1, z1)
         val p011 = Vec3(x0, y1, z1)
 
-        if (includeTop) addQuad(p011, p111, p110, p010, topU)
-        if (includeBottom) addQuad(p000, p100, p101, p001, u)
-        // +Z front
-        addQuad(p001, p101, p111, p011, u)
+        if (includeTop && (faceMask and FACE_TOP) != 0) {
+            addBandQuad(p011, p111, p110, p010, topU, vBot = 0.06f, vTop = 0.94f, sweepU = sweepU)
+        }
+        if (includeBottom && (faceMask and FACE_BOTTOM) != 0) {
+            addBandQuad(p000, p100, p101, p001, u, vBot = 0.06f, vTop = 0.94f, sweepU = sweepU)
+        }
+        // +Z front (bottom -> top sweeps V 0.04..0.96)
+        if ((faceMask and FACE_FRONT) != 0) {
+            addBandQuad(p001, p101, p111, p011, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        }
         // -Z back
-        addQuad(p100, p000, p010, p110, u)
+        if ((faceMask and FACE_BACK) != 0) {
+            addBandQuad(p100, p000, p010, p110, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        }
         // +X right
-        addQuad(p101, p100, p110, p111, u)
+        if ((faceMask and FACE_RIGHT) != 0) {
+            addBandQuad(p101, p100, p110, p111, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        }
         // -X left
-        addQuad(p000, p001, p011, p010, u)
+        if ((faceMask and FACE_LEFT) != 0) {
+            addBandQuad(p000, p001, p011, p010, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        }
     }
 
     /**
@@ -156,14 +234,17 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         topU: Float = u,
         includeTop: Boolean = true,
         includeBottom: Boolean = true,
+        sweepU: Boolean = false,
+        faceMask: Int = FACE_ALL,
     ) = addBox(
         cx - hx, cy - hy, cz - hz,
         cx + hx, cy + hy, cz + hz,
         u = u, topU = topU, includeTop = includeTop, includeBottom = includeBottom,
+        sweepU = sweepU, faceMask = faceMask,
     )
 
     /**
-     * Tapered rectangular frustum (great for roofs, stone plinths, hanging rock strata, lantern bodies).
+     * Tapered rectangular frustum with vertical V gradient and optional 2D U sweep.
      */
     fun addFrustum(
         cx: Float, y0: Float, cz: Float,
@@ -176,6 +257,7 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         capBottom: Boolean = true,
         dxTop: Float = 0f,
         dzTop: Float = 0f,
+        sweepU: Boolean = false,
     ) {
         val b0 = Vec3(cx - hx0, y0, cz - hz0)
         val b1 = Vec3(cx + hx0, y0, cz - hz0)
@@ -189,20 +271,21 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         val t2 = Vec3(tx + hx1, y1, tz + hz1)
         val t3 = Vec3(tx - hx1, y1, tz + hz1)
 
-        // +Z
-        addQuad(b3, b2, t2, t3, u)
-        // -Z
-        addQuad(b1, b0, t0, t1, u)
-        // +X
-        addQuad(b2, b1, t1, t2, u)
-        // -X
-        addQuad(b0, b3, t3, t0, u)
-        if (capTop && hx1 > 1e-6f && hz1 > 1e-6f) addQuad(t3, t2, t1, t0, topU)
-        if (capBottom && hx0 > 1e-6f && hz0 > 1e-6f) addQuad(b0, b1, b2, b3, u)
+        // +Z, -Z, +X, -X
+        addBandQuad(b3, b2, t2, t3, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        addBandQuad(b1, b0, t0, t1, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        addBandQuad(b2, b1, t1, t2, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        addBandQuad(b0, b3, t3, t0, u, vBot = 0.04f, vTop = 0.96f, sweepU = sweepU)
+        if (capTop && hx1 > 1e-6f && hz1 > 1e-6f) {
+            addBandQuad(t3, t2, t1, t0, topU, vBot = 0.06f, vTop = 0.94f, sweepU = sweepU)
+        }
+        if (capBottom && hx0 > 1e-6f && hz0 > 1e-6f) {
+            addBandQuad(b0, b1, b2, b3, u, vBot = 0.06f, vTop = 0.94f, sweepU = sweepU)
+        }
     }
 
     /**
-     * Tapered N-sided prism/cylinder/cone (pillars, trunks, hanging stalactites, finials, lanterns).
+     * Tapered N-sided prism/cylinder/cone with vertical V gradient and optional 2D U sweep.
      */
     fun addPrism(
         cx: Float, y0: Float, cz: Float,
@@ -216,6 +299,7 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         angleOffset: Float = 0f,
         dxTop: Float = 0f,
         dzTop: Float = 0f,
+        sweepU: Boolean = false,
     ) {
         val bot = Array(sides) { i ->
             val a = angleOffset + (i.toFloat() / sides) * (2f * PI.toFloat())
@@ -225,37 +309,39 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
             val a = angleOffset + (i.toFloat() / sides) * (2f * PI.toFloat())
             Vec3(cx + dxTop + cos(a) * r1, y1, cz + dzTop + sin(a) * r1)
         }
+        val uMin = if (sweepU) bandMinU(u) else u
+        val uMax = if (sweepU) bandMaxU(u) else u
+        val uMid = (uMin + uMax) * 0.5f
         for (i in 0 until sides) {
             val j = (i + 1) % sides
-            // Looking from outside (+radius), increasing angle goes from +X toward +Z (clockwise around +Y),
-            // so bot[j] -> bot[i] -> top[i] -> top[j] is CCW outward!
+            val t0 = if (sweepU) uMin + (uMax - uMin) * (i.toFloat() / sides) else u
+            val t1 = if (sweepU) uMin + (uMax - uMin) * ((i + 1).toFloat() / sides) else u
             if (r1 <= 1e-6f) {
-                addTri(bot[j], bot[i], Vec3(cx + dxTop, y1, cz + dzTop), u)
+                addTexturedTri(bot[j], bot[i], Vec3(cx + dxTop, y1, cz + dzTop), t1, 0.05f, t0, 0.05f, uMid, 0.95f)
             } else if (r0 <= 1e-6f) {
-                addTri(Vec3(cx, y0, cz), top[i], top[j], u)
+                addTexturedTri(Vec3(cx, y0, cz), top[i], top[j], uMid, 0.05f, t0, 0.95f, t1, 0.95f)
             } else {
-                addQuad(bot[j], bot[i], top[i], top[j], u)
+                addTexturedQuad(bot[j], bot[i], top[i], top[j], t1, 0.04f, t0, 0.04f, t0, 0.96f, t1, 0.96f)
             }
         }
         if (capTop && r1 > 1e-6f) {
             val tc = Vec3(cx + dxTop, y1, cz + dzTop)
             for (i in 0 until sides) {
                 val j = (i + 1) % sides
-                addTri(tc, top[j], top[i], u)
+                addTexturedTri(tc, top[j], top[i], uMid, 0.5f, uMax, 0.9f, uMin, 0.9f)
             }
         }
         if (capBottom && r0 > 1e-6f) {
             val bc = Vec3(cx, y0, cz)
             for (i in 0 until sides) {
                 val j = (i + 1) % sides
-                addTri(bc, bot[i], bot[j], u)
+                addTexturedTri(bc, bot[i], bot[j], uMid, 0.5f, uMin, 0.1f, uMax, 0.1f)
             }
         }
     }
 
     /**
-     * Sculpted low-poly faceted dome / foliage puff (octahedral-bipyramid or 6-sided diamond dome).
-     * Creates charming Monument Valley / Tiny Glade stylized foliage canopies!
+     * Sculpted low-poly faceted dome / foliage puff with radial-vertical V shading.
      */
     fun addFoliageCluster(
         cx: Float, cy: Float, cz: Float,
@@ -264,6 +350,7 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         uTop: Float = 0.16f,
         uBot: Float = 0.56f,
         angleOffset: Float = 0f,
+        sweepU: Boolean = false,
     ) {
         val topApex = Vec3(cx, cy + ry, cz)
         val botApex = Vec3(cx, cy - ry * 0.72f, cz)
@@ -273,16 +360,24 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
             val wobble = 0.90f + 0.16f * sin(a * 3f + cx * 17f)
             Vec3(cx + cos(a) * rx * wobble, midY, cz + sin(a) * rz * wobble)
         }
+        val uTopMin = if (sweepU) bandMinU(uTop) else uTop
+        val uTopMax = if (sweepU) bandMaxU(uTop) else uTop
+        val uBotMin = if (sweepU) bandMinU(uBot) else uBot
+        val uBotMax = if (sweepU) bandMaxU(uBot) else uBot
         for (i in 0 until sides) {
             val j = (i + 1) % sides
-            addTri(ring[j], ring[i], topApex, uTop)
-            addTri(ring[i], ring[j], botApex, uBot)
+            val uT0 = if (sweepU) uTopMin + (uTopMax - uTopMin) * (i.toFloat() / sides) else uTop
+            val uT1 = if (sweepU) uTopMin + (uTopMax - uTopMin) * ((i + 1).toFloat() / sides) else uTop
+            val uB0 = if (sweepU) uBotMin + (uBotMax - uBotMin) * (i.toFloat() / sides) else uBot
+            val uB1 = if (sweepU) uBotMin + (uBotMax - uBotMin) * ((i + 1).toFloat() / sides) else uBot
+            addTexturedTri(ring[j], ring[i], topApex, uT1, 0.45f, uT0, 0.45f, (uTopMin + uTopMax) * 0.5f, 0.96f)
+            addTexturedTri(ring[i], ring[j], botApex, uB0, 0.50f, uB1, 0.50f, (uBotMin + uBotMax) * 0.5f, 0.05f)
         }
     }
 
-    /** From the lower edge a-b to ridge d-c, raised tile rolls follow the pitch. */
+    /** From the lower edge a-b to ridge d-c, raised tile rolls follow the pitch over a 2D-textured tile bed. */
     fun addRibbedSlope(a: Vec3, b: Vec3, c: Vec3, d: Vec3, count: Int, u: Float = 0.15f) {
-        addQuad(a, b, c, d, u)
+        addBandQuad(a, b, c, d, bandU = u, vBot = 0.04f, vTop = 0.96f, sweepU = true)
         val base = b - a
         val ridge = c - d
         val halfWidth = base.normalized() * (0.016f * IsleSpec.CELL_SIZE)
@@ -291,15 +386,15 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
             val t = i.toFloat() / (count + 1)
             val lo = a + base * t
             val hi = d + ridge * t
-            addQuad(lo - halfWidth, lo + lift, hi + lift, hi - halfWidth, u = 0.45f)
-            addQuad(lo + lift, lo + halfWidth, hi + halfWidth, hi + lift, u = 0.45f)
-            addTri(lo - halfWidth, lo + halfWidth, lo + lift, u = 0.45f)
+            // Keep exact u = 0.45f on rib rolls for crisp specular tile highlight & test invariants
+            addBandQuad(lo - halfWidth, lo + lift, hi + lift, hi - halfWidth, bandU = 0.45f, vBot = 0.06f, vTop = 0.94f, sweepU = false)
+            addBandQuad(lo + lift, lo + halfWidth, hi + halfWidth, hi + lift, bandU = 0.45f, vBot = 0.06f, vTop = 0.94f, sweepU = false)
+            addTexturedTri(lo - halfWidth, lo + halfWidth, lo + lift, 0.45f, 0.06f, 0.45f, 0.06f, 0.45f, 0.25f)
         }
     }
 
     /**
-     * Swept Oriental upturned roof tier with flared upturned corners (飞檐翘角)!
-     * Combines an upper pitched pyramid/frustum with 4 upturned flaring eave eaves + corner fins.
+     * Swept Oriental upturned roof tier with flared upturned corners (飞檐翘角).
      */
     fun addSweptOrientalRoof(
         cx: Float, baseY: Float, cz: Float,
@@ -318,7 +413,6 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         val eaveZ = halfZ * (1f + eaveFlare)
         val cornerY = baseY + height * cornerLift
 
-        // Mid waist ring (strictly inside roof slope)
         val mX = halfX * 0.72f
         val mZ = halfZ * 0.72f
         val m0 = Vec3(cx - mX, midY, cz - mZ) // NW
@@ -326,68 +420,71 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         val m2 = Vec3(cx + mX, midY, cz + mZ) // SE
         val m3 = Vec3(cx - mX, midY, cz + mZ) // SW
 
-        // Outer corners lifted upward for authentic flying-eave sweep (飞檐)
         val c0 = Vec3(cx - eaveX, cornerY, cz - eaveZ) // NW
         val c1 = Vec3(cx + eaveX, cornerY, cz - eaveZ) // NE
         val c2 = Vec3(cx + eaveX, cornerY, cz + eaveZ) // SE
         val c3 = Vec3(cx - eaveX, cornerY, cz + eaveZ) // SW
 
-        // Outer edge midpoints dip slightly lower than corners -> sweeping concave curve!
         val eN = Vec3(cx, baseY, cz - eaveZ * 0.94f)
         val eE = Vec3(cx + eaveX * 0.94f, baseY, cz)
         val eS = Vec3(cx, baseY, cz + eaveZ * 0.94f)
         val eW = Vec3(cx - eaveX * 0.94f, baseY, cz)
 
-        // Lower curved skirt (8 crisp concave facets)
+        // Lower curved skirt (keep exact uEave while sweeping V 0.04..0.48 for eave drip shadow)
+        fun skirtTri(p0: Vec3, p1: Vec3, p2: Vec3, v0: Float, v1: Float, v2: Float) {
+            addTexturedTri(p0, p1, p2, uEave, v0, uEave, v1, uEave, v2)
+        }
         // South (+Z)
-        addTri(c3, eS, m3, uEave)
-        addTri(eS, m2, m3, uEave)
-        addTri(eS, c2, m2, uEave)
+        skirtTri(c3, eS, m3, 0.08f, 0.04f, 0.48f)
+        skirtTri(eS, m2, m3, 0.04f, 0.48f, 0.48f)
+        skirtTri(eS, c2, m2, 0.04f, 0.08f, 0.48f)
         // North (-Z)
-        addTri(c1, eN, m1, uEave)
-        addTri(eN, m0, m1, uEave)
-        addTri(eN, c0, m0, uEave)
+        skirtTri(c1, eN, m1, 0.08f, 0.04f, 0.48f)
+        skirtTri(eN, m0, m1, 0.04f, 0.48f, 0.48f)
+        skirtTri(eN, c0, m0, 0.04f, 0.08f, 0.48f)
         // East (+X)
-        addTri(c2, eE, m2, uEave)
-        addTri(eE, m1, m2, uEave)
-        addTri(eE, c1, m1, uEave)
+        skirtTri(c2, eE, m2, 0.08f, 0.04f, 0.48f)
+        skirtTri(eE, m1, m2, 0.04f, 0.48f, 0.48f)
+        skirtTri(eE, c1, m1, 0.04f, 0.08f, 0.48f)
         // West (-X)
-        addTri(c0, eW, m0, uEave)
-        addTri(eW, m3, m0, uEave)
-        addTri(eW, c3, m3, uEave)
+        skirtTri(c0, eW, m0, 0.08f, 0.04f, 0.48f)
+        skirtTri(eW, m3, m0, 0.04f, 0.48f, 0.48f)
+        skirtTri(eW, c3, m3, 0.04f, 0.08f, 0.48f)
 
-        // Underside soffit skirt so looking up from below is clean & solid
+        // Underside soffit skirt
         val b0 = Vec3(cx - halfX * 0.85f, baseY - height * 0.04f, cz - halfZ * 0.85f)
         val b1 = Vec3(cx + halfX * 0.85f, baseY - height * 0.04f, cz - halfZ * 0.85f)
         val b2 = Vec3(cx + halfX * 0.85f, baseY - height * 0.04f, cz + halfZ * 0.85f)
         val b3 = Vec3(cx - halfX * 0.85f, baseY - height * 0.04f, cz + halfZ * 0.85f)
-        addQuad(b0, b1, b2, b3, uEave)
+        addBandQuad(b0, b1, b2, b3, uEave, vBot = 0.04f, vTop = 0.25f, sweepU = false)
 
-        // Upper steep slope to ridge / apex
+        // Upper steep slope to ridge / apex (full 2D band sweep for crisp tile texture)
         val t0 = Vec3(cx - ridgeHalfX, topY, cz - ridgeHalfZ)
         val t1 = Vec3(cx + ridgeHalfX, topY, cz - ridgeHalfZ)
         val t2 = Vec3(cx + ridgeHalfX, topY, cz + ridgeHalfZ)
         val t3 = Vec3(cx - ridgeHalfX, topY, cz + ridgeHalfZ)
+        val uL = bandMinU(uMain)
+        val uR = bandMaxU(uMain)
+        val uM = (uL + uR) * 0.5f
 
         if (ridgeHalfX < 1e-5f && ridgeHalfZ < 1e-5f) {
             val apex = Vec3(cx, topY, cz)
-            addTri(m3, m2, apex, uMain)
-            addTri(m1, m0, apex, uMain)
-            addTri(m2, m1, apex, uMain)
-            addTri(m0, m3, apex, uMain)
+            addTexturedTri(m3, m2, apex, uL, 0.08f, uR, 0.08f, uM, 0.96f)
+            addTexturedTri(m1, m0, apex, uL, 0.08f, uR, 0.08f, uM, 0.96f)
+            addTexturedTri(m2, m1, apex, uL, 0.08f, uR, 0.08f, uM, 0.96f)
+            addTexturedTri(m0, m3, apex, uL, 0.08f, uR, 0.08f, uM, 0.96f)
         } else if (ridgeHalfZ == 0f) {
-            // A line ridge closes with triangles on the hips, not collapsed quads.
             addRibbedSlope(m3, m2, t2, t3, count = 3, u = uMain)
             addRibbedSlope(m1, m0, t0, t1, count = 3, u = uMain)
-            addTri(m2, m1, t1, uMain)
-            addTri(m0, m3, t3, uMain)
+            addTexturedTri(m2, m1, t1, uL, 0.08f, uR, 0.08f, uM, 0.96f)
+            addTexturedTri(m0, m3, t3, uL, 0.08f, uR, 0.08f, uM, 0.96f)
         } else {
-            addQuad(m3, m2, t2, t3, uMain)
-            addQuad(m1, m0, t0, t1, uMain)
-            addQuad(m2, m1, t1, t2, uMain)
-            addQuad(m0, m3, t3, t0, uMain)
+            addBandQuad(m3, m2, t2, t3, uMain, vBot = 0.08f, vTop = 0.96f, sweepU = true)
+            addBandQuad(m1, m0, t0, t1, uMain, vBot = 0.08f, vTop = 0.96f, sweepU = true)
+            addBandQuad(m2, m1, t1, t2, uMain, vBot = 0.08f, vTop = 0.96f, sweepU = true)
+            addBandQuad(m0, m3, t3, t0, uMain, vBot = 0.08f, vTop = 0.96f, sweepU = true)
             if (ridgeHalfX > 1e-5f && ridgeHalfZ > 1e-5f) {
-                addQuad(t3, t2, t1, t0, uMain)
+                addBandQuad(t3, t2, t1, t0, uMain, vBot = 0.70f, vTop = 0.96f, sweepU = true)
             }
         }
     }

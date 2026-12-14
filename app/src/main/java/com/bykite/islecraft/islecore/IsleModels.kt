@@ -27,7 +27,7 @@ enum class CellType(
     WATER(2, "water", "碧水道", "水", "池塘运河；夹岸自动跨水成桥"),
     HOUSE(3, "house", "粉墙屋", "屋", "白墙黛瓦；相连飞檐与马头墙"),
     PAVILION(4, "pavilion", "飞檐亭", "亭", "四角亭阁；临水自动垂木柱"),
-    TREE(5, "tree", "翠林木", "木", " sculpted 树冠；临水垂柳，临崖古松");
+    TREE(5, "tree", "翠林木", "木", "塑形树冠；临水垂柳，临崖古松");
 
     companion object {
         fun fromCode(code: Byte): CellType = entries.firstOrNull { it.code == code } ?: EMPTY
@@ -184,6 +184,48 @@ class BucketMeshData(
     val isEmpty: Boolean get() = triangleIndices.isEmpty()
 
     /**
+     * Deterministic 64-bit FNV-1a content fingerprint used by dirty-bucket GPU upload skipping.
+     */
+    val contentHash: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        var h = -3750763034362895579L // 0xcbf29ce484222325
+        val prime = 1099511628211L
+        fun mixInt(v: Int) {
+            h = (h xor (v.toLong() and 0xFFFFFFFFL)) * prime
+        }
+        mixInt(bucket.ordinal)
+        mixInt(positions.size)
+        mixInt(normals.size)
+        mixInt(uvs.size)
+        mixInt(triangleIndices.size)
+        for (v in positions) mixInt(v.toRawBits())
+        for (v in normals) mixInt(v.toRawBits())
+        for (v in uvs) mixInt(v.toRawBits())
+        for (v in triangleIndices) mixInt(v)
+        h
+    }
+
+    /**
+     * Zero-collision structural equality check optimized with fast hash + size short-circuits.
+     */
+    fun sameContentAs(other: BucketMeshData?): Boolean {
+        if (other == null) return false
+        if (this === other) return true
+        if (bucket != other.bucket) return false
+        if (positions.size != other.positions.size ||
+            normals.size != other.normals.size ||
+            uvs.size != other.uvs.size ||
+            triangleIndices.size != other.triangleIndices.size
+        ) {
+            return false
+        }
+        if (contentHash != other.contentHash) return false
+        return positions.contentEquals(other.positions) &&
+            normals.contentEquals(other.normals) &&
+            uvs.contentEquals(other.uvs) &&
+            triangleIndices.contentEquals(other.triangleIndices)
+    }
+
+    /**
      * Returns a non-empty degenerate triangle payload when this bucket has no geometry,
      * ensuring SDK createWithMeshModel / replaceWithMeshModel never receive empty buffers.
      * Callers should pair this with ModelComponent.isVisible = !isEmpty.
@@ -229,6 +271,7 @@ data class IsleMetrics(
     val activeRules: Set<EvolutionRule>,
     val waterfallCount: Int = 0,
     val ruleCounts: Map<EvolutionRule, Int> = emptyMap(),
+    val extensionRuleCounts: Map<String, Int> = emptyMap(),
 )
 
 /**
