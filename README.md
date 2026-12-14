@@ -50,6 +50,7 @@
 | 双桥水巷 JVM 几何重建（14,557 面） | 均值 **0.839 ms** · P95 **0.971 ms**（最大 1.201 ms） |
 | 碧海孤灯 JVM 几何重建（11,132 面） | 均值 **0.582 ms** · P95 **0.797 ms**（最大 1.575 ms） |
 | 设备端导出实测 | `twin_bridge_alley.obj` 3.13 MB / `misty_jiangnan.stl` 2.4 MB / `.isle.json` 4.9 KB |
+| 30 分钟模拟器长稳压测 | **PASS**（连续 **1,880 s**、同 PID `21963` 零重启、**0 报错**、**255/255** 空间点击 100%、PSS 净变化 `-8,852 KB`，见 [SOAK_SUMMARY.md](soak_evidence/SOAK_SUMMARY.md)） |
 | 空间窗口与渲染桶 | 3 窗协同（1 Volumetric + 2 Planar），固定 7 个常驻 `ModelEntity` 桶 |
 
 ---

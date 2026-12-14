@@ -55,6 +55,18 @@
   - `misty_jiangnan.stl`：约 **2.4 MB**（按满宽 10 格约 150 mm 比例导出渲染网格，用于 3D 预览与切片前处理）
   - `misty_jiangnan.isle.json`：约 **4.9 KB**（支持清空画布后本地无损复原）
 
-### 4.2 30 分钟连续稳定性压测
+### 4.2 30 分钟连续稳定性压测（实测通过）
 
-压测脚本位于 [`scripts/soak_30min.ps1`](../scripts/soak_30min.ps1)，在模拟器上执行「冷启动 → 交互 → 退出 → 重进恢复」抽检与连续 ≥1800 秒空间界面交互，同步采样 PID、`dumpsys meminfo` 内存变化、动作日志回读及 00m/15m/30m 2K 截图。压测完成后结果保存在 `soak_evidence/SOAK_SUMMARY.md`。
+压测脚本位于 [`scripts/soak_30min.ps1`](../scripts/soak_30min.ps1)，完整摘要、逐分钟内存表与全量日志已归档至 [`soak_evidence/SOAK_SUMMARY.md`](../soak_evidence/SOAK_SUMMARY.md)、[`soak_evidence/memory_samples.csv`](../soak_evidence/memory_samples.csv) 与 [`soak_evidence/soak_logcat.txt`](../soak_evidence/soak_logcat.txt)。
+
+| 指标 | 实测结果（PICO Emulator 6.3.0 / `emulator-5554`） |
+| :--- | :--- |
+| 验收结论与运行时段 | **PASS**（`2026-12-14 09:33:09` → `10:04:30`，连续 **1,880 s** ≥ 1,860 s） |
+| APK SHA-256 | `22D57295A8AAA5598423527E6AB0748D6AACCFD871F546145B0D65E308FFB9BB` |
+| 冷启动 → 交互 → 强杀 → 重进恢复 | `PID1=21695` → 强杀清空 → `PID2=21963`（3/3 交互通过，重启后从隔离目录无损恢复非默认预设 `sea_beacon_isle`） |
+| 进程与日志连续性 | 同 `PID=21963` 运行全程，**0 次重启**，后台 `logcat` 无提前退出 |
+| 目标错误计数 | **0**（`E/IsleCraft`、`E/IsleCraft3D`、`AndroidRuntime`、`FATAL EXCEPTION`、`ANR`） |
+| 真实空间 UI 点击 | **255 / 255 成功（100%，0 失败）**，覆盖时间/风格/机位/预设/页签/左窗 `L1` 与 `格网_4_4`/撤销/重做 |
+| 遥测状态回读 | **296 条 `I/IsleCraft`**，14/14 类关键事件全命中（含增桥 `2→3` 12 次、冷启恢复 `azure_isle` 1 次、营造印章 `7/8→8/8` 实时解锁 1 次、导出与回读 38 次） |
+| 内存曲线（31 次 `dumpsys meminfo`） | 起始 PSS `242,017 KB` · 结束 PSS `233,165 KB` · 峰值 `250,254 KB` · 净变化 **`-8,852 KB`** |
+| 首中尾 2K 截图核验 | `shot_00m.png` / `shot_15m.png` / `shot_30m.png`（各约 3.4 MB，均目视确认三窗与浮岛清晰无错乱） |
