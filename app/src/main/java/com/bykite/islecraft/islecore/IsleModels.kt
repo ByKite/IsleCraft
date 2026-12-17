@@ -82,7 +82,7 @@ enum class TimeOfDay(val id: String, val titleZh: String) {
 /**
  * Immutable 10x10x6 voxel grid snapshot backed by a compact 600-byte array.
  */
-class IsleGrid private constructor(private val cells: ByteArray) {
+class IsleGrid private constructor(private val cells: ByteArray, val canal: Canal? = null) {
     val width: Int get() = IsleSpec.GRID_W
     val depth: Int get() = IsleSpec.GRID_D
     val height: Int get() = IsleSpec.GRID_H
@@ -98,20 +98,57 @@ class IsleGrid private constructor(private val cells: ByteArray) {
         return CellType.fromCode(cells[index(x, y, z)])
     }
 
+    fun withCanal(value: Canal?): IsleGrid {
+        if (value == canal) return this
+        if (value == null) return IsleGrid(cells)
+        val frozen = value.copy(bridges = java.util.Collections.unmodifiableMap(LinkedHashMap(value.bridges)))
+        val next = IsleGrid(cells, frozen)
+        return if (Waterways.valid(next)) next else this
+    }
+
     fun withCell(x: Int, y: Int, z: Int, type: CellType): IsleGrid {
         if (!inBounds(x, y, z)) return this
         val idx = index(x, y, z)
         if (cells[idx] == type.code) return this
+        if (canal != null && y <= 1) {
+            val at = Moor(x, z)
+            if (at == canal.start || at == canal.goal) return this
+        }
         val copy = cells.copyOf()
         copy[idx] = type.code
-        return IsleGrid(copy)
+        val next = IsleGrid(copy, canal)
+        if (canal == null || y > 1 || canal.bridges.isEmpty()) return next
+        val kept = canal.bridges.filterKeys { Waterways.alongX(next, it) != null }
+        return next.withCanal(canal.copy(bridges = kept))
     }
 
     fun upToLayer(maxLayer: Int): IsleGrid {
         if (maxLayer >= height - 1) return this
         val copy = cells.copyOf()
         copy.fill(CellType.EMPTY.code, (maxLayer.coerceAtLeast(0) + 1) * width * depth)
-        return IsleGrid(copy)
+        return IsleGrid(copy, canal)
+    }
+
+    // Changing a plaza to a canal (or restoring it) leaves the island outline,
+    // upper floors and all structural supports intact. New land needs a full pass.
+    internal fun canReuseSkyline(next: IsleGrid): Boolean {
+        for (i in cells.indices) {
+            if (cells[i] == next.cells[i]) continue
+            if (i >= width * depth) return false
+            val a = cells[i]
+            val b = next.cells[i]
+            if (!((a == CellType.STONE.code && b == CellType.WATER.code) ||
+                    (b == CellType.STONE.code && a == CellType.WATER.code))) return false
+            // A pavilion gains a balustrade where the walkway becomes a canal.
+            val x = i % width
+            val z = i / width
+            if (get(x-1,0,z) == CellType.PAVILION || get(x+1,0,z) == CellType.PAVILION ||
+                get(x,0,z-1) == CellType.PAVILION || get(x,0,z+1) == CellType.PAVILION) return false
+            for (layer in 1 until height) {
+                if (cells[i + layer * width * depth] != CellType.EMPTY.code) return false
+            }
+        }
+        return true
     }
 
     fun countNonEmpty(): Int {
@@ -144,9 +181,10 @@ class IsleGrid private constructor(private val cells: ByteArray) {
         Array(depth) { z -> Array(width) { x -> get(x, y, z) } }
 
     override fun equals(other: Any?): Boolean =
-        this === other || (other is IsleGrid && cells.contentEquals(other.cells))
+        this === other || (other is IsleGrid && canal == other.canal && cells.contentEquals(other.cells))
 
-    override fun hashCode(): Int = cells.contentHashCode()
+    override fun hashCode(): Int =
+        if (canal == null) cells.contentHashCode() else 31 * cells.contentHashCode() + canal.hashCode()
 
     companion object {
         fun empty(): IsleGrid = IsleGrid(ByteArray(IsleSpec.CELL_COUNT))
@@ -184,7 +222,7 @@ class BucketMeshData(
     val isEmpty: Boolean get() = triangleIndices.isEmpty()
 
     /**
-     * Deterministic 64-bit FNV-1a content fingerprint used by dirty-bucket GPU upload skipping.
+     * Deterministic 64-bit FNV-1a content fingerprint for regression checks.
      */
     val contentHash: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
         var h = -3750763034362895579L // 0xcbf29ce484222325
@@ -218,7 +256,6 @@ class BucketMeshData(
         ) {
             return false
         }
-        if (contentHash != other.contentHash) return false
         return positions.contentEquals(other.positions) &&
             normals.contentEquals(other.normals) &&
             uvs.contentEquals(other.uvs) &&
@@ -278,9 +315,35 @@ data class IsleMetrics(
  * Complete output of evaluating the 10x10x6 voxel grid into 7 batched material meshes + metrics.
  */
 data class IsleBuildResult(
-    val buckets: Map<MaterialBucket, BucketMeshData>,
+    val fixed: Map<MaterialBucket, BucketMeshData>,
     val metrics: IsleMetrics,
+    val bridges: Map<MaterialBucket, BucketMeshData> = emptyMap(),
+    val skyline: Map<MaterialBucket, BucketMeshData> = emptyMap(),
 ) {
+    // A single previous span set handles reversals without retaining a chain of islands.
+    internal var lastSpan: Pair<Canal, Map<MaterialBucket, BucketMeshData>>? = null
+    internal var lastTerrain: Pair<IsleGrid, IsleBuildResult>? = null
+    val batches = fixed.values.toList() + emptySkyline.map { skyline[it.bucket] ?: it } +
+        emptySpans.map { bridges[it.bucket] ?: it }
+    val spanStart get() = batches.size - spanMaterials.size
+    val buckets by lazy {
+        fixed.mapValues { (type, base) ->
+            listOfNotNull(skyline[type], bridges[type]).fold(base) { mesh, extra ->
+                if (extra.isEmpty) mesh else if (mesh.isEmpty) extra else
+                    BucketMeshData(type, mesh.positions + extra.positions, mesh.normals + extra.normals,
+                        mesh.uvs + extra.uvs, mesh.triangleIndices +
+                            IntArray(extra.triangleIndices.size) { extra.triangleIndices[it] + mesh.vertexCount })
+            }
+        }
+    }
+
+    companion object {
+        val spanMaterials = listOf(MaterialBucket.WALL, MaterialBucket.WOOD, MaterialBucket.GLOW)
+        val skylineMaterials = MaterialBucket.entries.filter { it != MaterialBucket.WATER }
+        private val emptySkyline = skylineMaterials.map { BucketMeshBuilder(it).build() }
+        private val emptySpans = spanMaterials.map { BucketMeshBuilder(it).build() }
+    }
+
     fun bucket(type: MaterialBucket): BucketMeshData =
         buckets[type] ?: BucketMeshData(type, FloatArray(0), FloatArray(0), FloatArray(0), IntArray(0))
 }

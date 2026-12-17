@@ -2,9 +2,12 @@ package com.bykite.islecraft.islecore
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonSyntaxException
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
+import java.io.StringReader
 import java.io.StringWriter
 import java.io.Writer
 import java.nio.ByteBuffer
@@ -36,6 +39,16 @@ private data class BlueprintDto(
     val depth: Int? = IsleSpec.GRID_D,
     val height: Int? = IsleSpec.GRID_H,
     val cells: List<CellDto?>? = emptyList(),
+    val canal: CanalDto? = null,
+)
+
+private data class CanalDto(val start: Moor, val goal: Moor, val bridges: List<BridgeDto>)
+private data class BridgeDto(val x: Int, val z: Int, val level: Int)
+
+private fun Canal.toDto() = CanalDto(
+    start, goal,
+    bridges.map { (at, level) -> BridgeDto(at.x, at.z, level) }
+        .sortedWith(compareBy({ it.z }, { it.x })),
 )
 
 private data class CellDto(
@@ -69,6 +82,10 @@ object IsleExporter {
             append("${blueprint.style.id}|${blueprint.timeOfDay.id}")
             // nonEmptyCells traverses y, z, x regardless of placement order.
             for ((x, y, z, type) in blueprint.grid.nonEmptyCells()) append("|$x,$y,$z:${type.id}")
+            blueprint.grid.canal?.toDto()?.let { (start, goal, bridges) ->
+                append("|canal:${start.x},${start.z}>${goal.x},${goal.z}")
+                for ((x, z, level) in bridges) append("|bridge:$x,$z:$level")
+            }
         }
         val crc = CRC32().apply { update(canonical.toByteArray(Charsets.UTF_8)) }
         return String.format(Locale.ROOT, "ISLE-%08X", crc.value)
@@ -103,7 +120,7 @@ object IsleExporter {
 
     fun exportJson(blueprint: IsleBlueprint): String {
         val dto = BlueprintDto(
-            schemaVersion = blueprint.schemaVersion,
+            schemaVersion = if (blueprint.grid.canal == null) 1 else 2,
             name = blueprint.name,
             style = blueprint.style.id,
             timeOfDay = blueprint.timeOfDay.id,
@@ -111,8 +128,50 @@ object IsleExporter {
             depth = blueprint.grid.depth,
             height = blueprint.grid.height,
             cells = blueprint.grid.nonEmptyCells().map { CellDto(it.x, it.y, it.z, it.type.id) },
+            canal = blueprint.grid.canal?.toDto(),
         )
         return gson.toJson(dto)
+    }
+
+    // Gson otherwise coerces quoted numbers, defaults missing coordinates to zero and overwrites duplicate keys.
+    private fun checkV2Shape(rawJson: String) {
+        val reader = JsonReader(StringReader(rawJson))
+        val metadata = setOf("name", "style", "timeOfDay", "width", "height", "depth")
+        val coordinates = setOf("x", "z")
+        val fields = mapOf(
+            "root" to setOf("schemaVersion", "cells", "canal"),
+            "canal" to setOf("start", "goal", "bridges"),
+            "start" to coordinates, "goal" to coordinates,
+            "cells" to setOf("x", "y", "z", "type"),
+            "bridges" to setOf("x", "z", "level"),
+        )
+        fun record(kind: String) {
+            val required = fields.getValue(kind)
+            val keys = mutableSetOf<String>()
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val key = reader.nextName()
+                require(keys.add(key)) { "Duplicate key: ${reader.path}" }
+                require(key in required || (kind == "root" && key in metadata)) { "Unexpected key: ${reader.path}" }
+                when (key) {
+                    "canal", "start", "goal" -> record(key)
+                    "cells", "bridges" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) record(key)
+                        reader.endArray()
+                    }
+                    "name", "style", "timeOfDay", "type" -> {
+                        require(reader.peek() == JsonToken.STRING)
+                        reader.skipValue()
+                    }
+                    else -> require(reader.peek() == JsonToken.NUMBER && reader.nextString().toIntOrNull() != null)
+                }
+            }
+            reader.endObject()
+            require(keys.containsAll(required)) { "Missing $kind fields: ${required - keys}" }
+        }
+        record("root")
+        require(reader.peek() == JsonToken.END_DOCUMENT)
     }
 
     fun importJson(rawJson: String): Result<IsleBlueprint> {
@@ -124,28 +183,39 @@ object IsleExporter {
                 return Result.failure(IllegalArgumentException("Unsupported schemaVersion: $ver"))
             }
             val style = IsleStyle.entries.firstOrNull { it.id.equals(dto.style, ignoreCase = true) }
-                ?: IsleStyle.JIANGNAN
             val time = TimeOfDay.entries.firstOrNull { it.id.equals(dto.timeOfDay, ignoreCase = true) }
-                ?: TimeOfDay.DAY
+            if (ver == 2) {
+                checkV2Shape(rawJson)
+                require(dto.width == IsleSpec.GRID_W && dto.height == IsleSpec.GRID_H && dto.depth == IsleSpec.GRID_D)
+                require(style != null && time != null) { "Invalid style or timeOfDay" }
+            } else {
+                require(dto.canal == null) { "Canal requires schemaVersion 2" }
+            }
+            val seen = mutableSetOf<Triple<Int, Int, Int>>()
             val placements = dto.cells.orEmpty().filterNotNull().mapNotNull { c ->
                 val t = CellType.fromId(c.type.orEmpty())
-                if (t == CellType.EMPTY) null
-                else if (c.x in 0 until IsleSpec.GRID_W &&
+                val valid = t != CellType.EMPTY && c.x in 0 until IsleSpec.GRID_W &&
                     c.y in 0 until IsleSpec.GRID_H &&
                     c.z in 0 until IsleSpec.GRID_D
-                ) {
-                    CellPlacement(c.x, c.y, c.z, t)
-                } else {
-                    null
+                if (ver == 2) {
+                    require(valid && seen.add(Triple(c.x, c.y, c.z))) { "Invalid or duplicate cell" }
                 }
+                if (valid) CellPlacement(c.x, c.y, c.z, t) else null
+            }
+            var grid = IsleGrid.fromPlacements(placements)
+            dto.canal?.let { canal ->
+                val bridges = canal.bridges.associate { Moor(it.x, it.z) to it.level }
+                require(bridges.size == canal.bridges.size) { "Duplicate bridge" }
+                grid = grid.withCanal(Canal(canal.start, canal.goal, bridges))
+                require(grid.canal != null) { "Invalid docks or bridges" }
             }
             Result.success(
                 IsleBlueprint(
                     schemaVersion = ver,
                     name = dto.name?.takeIf { it.isNotBlank() } ?: "Imported Isle",
-                    style = style,
-                    timeOfDay = time,
-                    grid = IsleGrid.fromPlacements(placements),
+                    style = style ?: IsleStyle.JIANGNAN,
+                    timeOfDay = time ?: TimeOfDay.DAY,
+                    grid = grid,
                 ),
             )
         } catch (e: JsonSyntaxException) {

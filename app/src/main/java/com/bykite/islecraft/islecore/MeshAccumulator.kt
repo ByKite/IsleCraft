@@ -375,6 +375,42 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         }
     }
 
+    // Convex, coplanar paper panes share one vertex per corner. Affine UVs
+    // preserve the lattice continuously across the internal diagonals.
+    fun addPane(corners: Array<Vec3>, outline: Array<Pair<Float, Float>>, tone: Float) {
+        val normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
+        val start = vertexCount
+        val uMid = (bandMinU(tone) + bandMaxU(tone))*0.5f
+        val halfWidth = (bandMaxU(tone) - uMid)*0.92f
+        for (i in corners.indices) {
+            val (right, up) = outline[i]
+            pushVertex(corners[i], normal, uMid + right*halfWidth, 0.5f + up*0.44f)
+            if (i >= 2) idx.add3(start, start+i-1, start+i)
+        }
+    }
+
+    // A tilted, off-centre leaf pad. Rim vertices belong to both halves so the
+    // silhouette varies without a seam in the normals or an extra material band.
+    fun addCrown(center: Vec3, radius: Float, tone: Float, angle: Float, sides: Int = 5) {
+        val top = pushVertex(center + Vec3(0.14f*cos(angle), 0.68f, 0.14f*sin(angle))*radius,
+            Vec3(0f,1f,0f), tone, 0.95f)
+        val base = pushVertex(center - Vec3(0f, radius*0.52f, 0f), Vec3(0f,-1f,0f), tone, 0.05f)
+        val start = vertexCount
+        for (i in 0 until sides) {
+            val a = angle + i*(2f*PI.toFloat()/sides)
+            val height = 0.18f*sin(2f*a)
+            val n = Vec3(cos(a), height, sin(a)).normalized()
+            val p = center + n*(radius*(0.99f + 0.13f*cos(a*3f)))
+            pushVertex(p, n, tone + 0.054f*cos(a), 0.48f + height)
+        }
+        for (i in 0 until sides) {
+            val a = start+i
+            val b = start+(i+1)%sides
+            idx.add3(b, a, top)
+            idx.add3(a, b, base)
+        }
+    }
+
     /** From the lower edge a-b to ridge d-c, raised tile rolls follow the pitch over a 2D-textured tile bed. */
     fun addRibbedSlope(a: Vec3, b: Vec3, c: Vec3, d: Vec3, count: Int, u: Float = 0.15f) {
         addBandQuad(a, b, c, d, bandU = u, vBot = 0.04f, vTop = 0.96f, sweepU = true)
@@ -451,6 +487,17 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         skirtTri(eW, m3, m0, 0.04f, 0.48f, 0.48f)
         skirtTri(eW, c3, m3, 0.04f, 0.08f, 0.48f)
 
+        // Two bands of tile ends follow the raised corners.
+        val eaves = arrayOf(c3,eS,c2,eE,c1,eN,c0,eW)
+        val lip = Vec3(0f, 0.032f*IsleSpec.CELL_SIZE, 0f)
+        for (i in eaves.indices) {
+            val a = eaves[i]
+            val b = eaves[(i+1)%eaves.size]
+            addQuad(a-lip, b-lip, b, a, u = 0.85f)
+            val ledge = (Vec3(cx,baseY,cz)-(a+b)*0.5f)*0.075f
+            addQuad(a, b, b+ledge+lip*0.35f, a+ledge+lip*0.35f, u = 0.61f)
+        }
+
         // Underside soffit skirt
         val b0 = Vec3(cx - halfX * 0.85f, baseY - height * 0.04f, cz - halfZ * 0.85f)
         val b1 = Vec3(cx + halfX * 0.85f, baseY - height * 0.04f, cz - halfZ * 0.85f)
@@ -466,6 +513,21 @@ internal class BucketMeshBuilder(val bucket: MaterialBucket) {
         val uL = bandMinU(uMain)
         val uR = bandMaxU(uMain)
         val uM = (uL + uR) * 0.5f
+
+        val hips = arrayOf(c0, c1, c2, c3)
+        val bends = arrayOf(m0, m1, m2, m3)
+        val peaks = arrayOf(t0, t1, t2, t3)
+        for (i in hips.indices) {
+            val a = hips[i]
+            val b = bends[i]
+            val c = peaks[i]
+            val w = Vec3(a.z-cz, 0f, cx-a.x).normalized()*(0.023f*IsleSpec.CELL_SIZE)
+            for (sign in listOf(-1f,1f)) {
+                val side = w*sign
+                addQuad(a+side, a+lip*1.45f, b+lip, b+side, u = 0.61f)
+                addQuad(b+side, b+lip, c+lip, c+side, u = 0.44f)
+            }
+        }
 
         if (ridgeHalfX < 1e-5f && ridgeHalfZ < 1e-5f) {
             val apex = Vec3(cx, topY, cz)

@@ -41,28 +41,124 @@ object IsleGrammarEngine {
         extensions = extensions,
     )
 
+    internal fun update(before: IsleGrid, previous: IsleBuildResult, next: IsleGrid): IsleBuildResult {
+        val t0 = System.nanoTime()
+        val a = before.canal
+        val b = next.canal
+        // The editable batch also owns the vacant landing steps and bridge lantern reflections.
+        if (a == null || b == null || a.start != b.start || a.goal != b.goal ||
+            IsleRuleRegistry.all().isNotEmpty()) return build(next)
+        if (a == b || before.withCanal(b) != next) {
+            val cached = previous.lastTerrain?.takeIf { it.first == next }?.second
+            val result = when {
+                cached != null -> cached.copy(metrics = cached.metrics.copy(
+                    buildTimeMs = (System.nanoTime() - t0) / 1_000_000.0))
+                previous.skyline.isNotEmpty() && before.canReuseSkyline(next) ->
+                    evaluate(next, reuse = previous)
+                else -> build(next)
+            }
+            // A detached copy shares arrays but cannot retain older history via either cache.
+            if (previous.metrics.totalVertices <= 60000 && previous.metrics.extensionRuleCounts.isEmpty())
+                result.lastTerrain = before to previous.copy()
+            return result
+        }
+        val spans = previous.lastSpan?.takeIf { it.first == b }?.second ?: buildSpans(next)
+        val parts = previous.fixed.values + previous.skyline.values + spans.values
+        val count = b.bridges.size
+        val lanterns = previous.metrics.lanternCount + (count - a.bridges.size)*2
+        val rules = previous.metrics.ruleCounts + mapOf(
+            EvolutionRule.WATER_ARCH_BRIDGE to count, EvolutionRule.EAVE_LANTERNS to lanterns,
+        )
+        val metrics = previous.metrics.copy(
+            archBridgeCount = count, lanternCount = lanterns,
+            ruleCounts = rules, activeRules = rules.filterValues { it > 0 }.keys,
+            totalVertices = parts.sumOf { it.vertexCount },
+            totalTriangles = parts.sumOf { it.triangleCount },
+            buildTimeMs = (System.nanoTime() - t0) / 1_000_000.0,
+        )
+        return IsleBuildResult(previous.fixed, metrics, spans, previous.skyline).also {
+            it.lastSpan = a to previous.bridges
+        }
+    }
+
+    // Prepare the alternate position of the visible handle while the scene is loading.
+    internal fun firstLift(grid: IsleGrid): Map<MaterialBucket, BucketMeshData> {
+        val at = grid.canal?.bridges?.entries?.firstOrNull { it.value < 2 }?.key ?: return emptyMap()
+        return buildSpans(Waterways.bridge(grid, at, 2))
+    }
+
+    private fun buildSpans(grid: IsleGrid): Map<MaterialBucket, BucketMeshData> {
+        val spans = grid.canal?.bridges ?: return emptyMap()
+        val parts = IsleBuildResult.spanMaterials.associateWith { BucketMeshBuilder(it) }
+        val wall = parts.getValue(MaterialBucket.WALL)
+        val wood = parts.getValue(MaterialBucket.WOOD)
+        val glow = parts.getValue(MaterialBucket.GLOW)
+        val s = IsleSpec.CELL_SIZE
+        for (z in 0 until grid.depth) for (x in 0 until grid.width) {
+            if (grid.get(x,0,z) != CellType.WATER) continue
+            val at = Moor(x,z)
+            val alongX = Waterways.alongX(grid, at) ?: continue
+            val cx = (x-4.5f)*s
+            val cz = (z-4.5f)*s
+            val level = spans[at]
+            if (level == null) {
+                for (side in listOf(-1,1)) {
+                    val dx = if (alongX) side else 0
+                    val dz = if (alongX) 0 else side
+                    emitLanding(cx-dx*s,cz-dz*s,dx,dz,0.54f*s,s,wall,wood)
+                }
+            } else {
+                emitArchBridge(cx,0.42f*s,cz,s,alongX,wall,wood,glow,Waterways.rise(level))
+                for (side in listOf(-1,1)) for (i in 0..2) {
+                    val width = 0.105f - i*0.023f
+                    val d = 0.374f - i*0.031f
+                    fun p(w: Float, offset: Float) = edgePoint(cx,cz,if (alongX) 0 else side,
+                        if (alongX) side else 0,w,0.397f*s,d+offset)
+                    glow.addQuad(p(-width,0f),p(0f,0.014f),p(width,0f),p(0f,-0.014f),u = 0.18f)
+                }
+            }
+        }
+        return parts.mapValues { it.value.build() }
+    }
+
+    private fun emitLanding(
+        cx: Float, cz: Float, dx: Int, dz: Int, topY: Float, s: Float,
+        wall: BucketMeshBuilder, wood: BucketMeshBuilder,
+    ) {
+        // A pair of pale steps indicates a landing and leaves the channel unobstructed.
+        for (step in 0..1) {
+            val p = edgePoint(cx, cz, dx, dz, 0f, topY + (0.008f - 0.053f*step)*s, 0.427f + 0.145f*step)
+            wall.addCenteredBox(p.x, p.y, p.z, (if (dx == 0) 0.36f else 0.074f)*s, 0.027f*s,
+                (if (dx == 0) 0.074f else 0.36f)*s, u = 0.68f, topU = 0.37f, sweepU = true)
+        }
+        for (side in listOf(-0.4f, 0.4f)) {
+            val p = edgePoint(cx, cz, dx, dz, side, topY, 0.435f)
+            wood.addPrism(p.x, p.y, p.z, 0.045f*s, p.y + 0.18f*s, 0.035f*s, sides = 6, u = 0.22f)
+            wall.addPrism(p.x, p.y + 0.18f*s, p.z, 0.052f*s, p.y + 0.216f*s, 0.041f*s, sides = 6, u = 0.38f)
+        }
+    }
+
     private fun evaluate(
         grid: IsleGrid,
         fullGrid: IsleGrid? = null,
         maxCutLayer: Int = -1,
         extensions: List<IsleRuleExtension> = emptyList(),
+        reuse: IsleBuildResult? = null,
     ): IsleBuildResult {
         val t0 = System.nanoTime()
         val builders = MaterialBucket.entries.associateWith { BucketMeshBuilder(it) }
         val rock = builders.getValue(MaterialBucket.ROCK)
         val water = builders.getValue(MaterialBucket.WATER)
-        val wall = builders.getValue(MaterialBucket.WALL)
-        val roof = builders.getValue(MaterialBucket.ROOF)
-        val wood = builders.getValue(MaterialBucket.WOOD)
-        val foliage = builders.getValue(MaterialBucket.FOLIAGE)
-        val glow = builders.getValue(MaterialBucket.GLOW)
+        val split = grid.canal != null && extensions.isEmpty()
+        val skyline = if (split && reuse == null)
+            IsleBuildResult.skylineMaterials.associateWith { BucketMeshBuilder(it) } else builders
 
         val hasVillage = grid.countOf(CellType.HOUSE) >= 3
         var boatSpawned = false
 
         var waterfallCount = 0
         var embankmentCount = 0
-        var multiStoryCorridorCount = 0
+        var multiStoryCorridorCount = reuse?.metrics?.ruleCounts?.get(EvolutionRule.MULTI_STORY_CORRIDOR) ?: 0
         var stonePlazaRailCount = 0
         val s = IsleSpec.CELL_SIZE
         val hs = s * 0.5f
@@ -74,13 +170,13 @@ object IsleGrammarEngine {
         var pavilionCount = 0
         var treeCount = 0
 
-        var archBridgeCount = 0
+        var archBridgeCount = grid.canal?.bridges?.size ?: 0
         var evolvedPavilionCount = 0
-        var connectedRoofCount = 0
-        var horseHeadGableCount = 0
+        var connectedRoofCount = reuse?.metrics?.connectedRoofCount ?: 0
+        var horseHeadGableCount = reuse?.metrics?.horseHeadGableCount ?: 0
         var waterStiltCount = 0
         var windowCount = 0
-        var lanternCount = 0
+        var lanternCount = 2 * archBridgeCount
         var willowTreeCount = 0
         var floatingRockCount = 0
         var waterfrontHouseCount = 0
@@ -93,7 +189,8 @@ object IsleGrammarEngine {
 
         // Precompute which cells become bridges (so adjacent auto-bridges space out gracefully)
         val autoBridgeMap = HashMap<Int, BridgeSpec>()
-        detectBridges(grid, autoBridgeMap)
+        val canal = grid.canal
+        if (canal == null) detectBridges(grid, autoBridgeMap)
 
         // Precompute elevated cliff pavilions (isolated STONE at y >= 1)
         val cliffPavilionSet = HashSet<Int>()
@@ -136,22 +233,37 @@ object IsleGrammarEngine {
                     val cz = (z - 4.5f) * s
                     val key = cellKey(x, y, z)
 
-                    // Rule 1: FLOATING_ROCK_CONE beneath every occupied ground cell (y == 0)
+                    // Stone/water swaps never move a rock cone. Exposed hanging
+                    // gardens still need to keep clear of new waterfalls.
                     if (y == 0) {
-                        emitFloatingRockCone(rock, cx, cz, s, inwardDepth[z][x], x, z)
-                        if (inwardDepth[z][x] == 1) {
-                            emitCliffGarden(grid, x, z, cx, cz, s, rock, foliage)
+                        if (reuse == null) {
+                            emitFloatingRockCone(skyline.getValue(MaterialBucket.ROCK), cx, cz, s, inwardDepth[z][x], x, z)
+                        }
+                        val bank = cell == CellType.STONE || cell == CellType.WATER
+                        if ((bank || reuse == null) && inwardDepth[z][x] == 1) {
+                            val rim = if (bank) builders else skyline
+                            emitCliffGarden(grid, x, z, cx, cz, s, rim.getValue(MaterialBucket.ROCK),
+                                rim.getValue(MaterialBucket.FOLIAGE))
                         }
                         floatingRockCount++
                     }
 
+                    // Only trees within reach of the water can change their habit or lean.
+                    val bankTree = cell == CellType.TREE && y <= 1 &&
+                        (isAdjacentTo(grid, x, 0, z, CellType.STONE) || isAdjacentTo(grid, x, 0, z, CellType.WATER))
+                    val group = if (cell == CellType.WATER || cell == CellType.STONE || bankTree) builders else skyline
+                    val wall = group.getValue(MaterialBucket.WALL)
+                    val roof = group.getValue(MaterialBucket.ROOF)
+                    val wood = group.getValue(MaterialBucket.WOOD)
+                    val foliage = group.getValue(MaterialBucket.FOLIAGE)
+                    val glow = group.getValue(MaterialBucket.GLOW)
                     when (cell) {
                         CellType.WATER -> {
                             val stats = emitWaterCell(
                                 grid, x, y, z, cx, cy, cz, s,
                                 rock, water, wall, wood, roof, foliage, glow,
                                 autoBridgeMap,
-                                allowBoat = hasVillage && !boatSpawned && y == 0,
+                                allowBoat = canal == null && hasVillage && !boatSpawned && y == 0,
                             )
                             if (stats.hadEmbankment) embankmentCount++
                             waterfallCount += stats.waterfalls
@@ -163,11 +275,7 @@ object IsleGrammarEngine {
                             // Rule 3 (Trigger B): Automatic arch bridge across canal between two banks
                             val bridge = autoBridgeMap[key]
                             if (bridge != null && !bridge.elevated) {
-                                emitArchBridge(
-                                    cx, cy + 0.34f * s, cz, s,
-                                    alongX = bridge.alongX,
-                                    wall = wall, wood = wood, roof = roof, glow = glow,
-                                )
+                                emitArchBridge(cx, cy + 0.34f*s, cz, s, bridge.alongX, wall, wood, glow)
                                 archBridgeCount++
                                 lanternCount += 2
                             }
@@ -180,7 +288,7 @@ object IsleGrammarEngine {
                                 emitArchBridge(
                                     cx, cy - 0.38f * s, cz, s,
                                     alongX = elevatedBridge.alongX,
-                                    wall = wall, wood = wood, roof = roof, glow = glow,
+                                    wall = wall, wood = wood, glow = glow,
                                 )
                                 archBridgeCount++
                                 lanternCount += 2
@@ -196,25 +304,25 @@ object IsleGrammarEngine {
                                 if (y >= 2) highPavilionCount++
                             } else {
                                 // Rule 11: COURTYARD_STONE_PLAZA
-                                val hasRail = emitStonePlaza(grid, x, y, z, cx, cy, cz, s, wall, wood)
+                                val hasRail = emitStonePlaza(grid, x, y, z, cx, cy, cz, s, wall, wood, foliage)
                                 if (hasRail) stonePlazaRailCount++
                             }
                         }
 
                         CellType.PAVILION -> {
                             // Rule 4: Explicit PAVILION -> grand double-tier swept roof Jiangnan pavilion
-                            emitPavilion(
+                            if (reuse == null) emitPavilion(
                                 grid, x, y, z, cx, cy, cz, s,
                                 wall = wall, roof = roof, wood = wood, glow = glow,
                                 isDoubleTier = true,
                             )
                             evolvedPavilionCount++
-                            lanternCount++
+                            lanternCount += if (canal == null) 1 else 3
                             if (y >= 2) highPavilionCount++
 
                             // Rule 5: WATER_PAVILION_STILTS if suspended over water or empty cliff edge
                             if (needsStilts(grid, x, y, z)) {
-                                emitWaterStilts(grid, x, y, z, cx, cy, cz, s, wood)
+                                if (reuse == null) emitWaterStilts(grid, x, y, z, cx, cy, cz, s, wood)
                                 waterStiltCount++
                             }
                         }
@@ -224,7 +332,7 @@ object IsleGrammarEngine {
                                 (fullGrid.get(x, y + 1, z) == CellType.HOUSE || fullGrid.get(x, y + 1, z) == CellType.PAVILION)
                             val houseStats = emitHouseCell(
                                 grid, x, y, z, cx, cy, cz, s, hs,
-                                wall = wall, roof = roof, wood = wood, glow = glow,
+                                banks = builders, structure = if (reuse == null) skyline else null,
                                 cutawayOpenTop = cutawayOpenTop,
                             )
                             if (houseStats.connectedRoof) connectedRoofCount++
@@ -239,14 +347,18 @@ object IsleGrammarEngine {
                             }
                             // Rule 5: WATER_PAVILION_STILTS if overhanging water or empty air
                             if (needsStilts(grid, x, y, z)) {
-                                emitWaterStilts(grid, x, y, z, cx, cy, cz, s, wood)
+                                if (reuse == null) emitWaterStilts(grid, x, y, z, cx, cy, cz, s, wood)
                                 waterStiltCount++
                             }
                         }
 
                         CellType.TREE -> {
                             // Rule 12: SCULPTED_CANOPY_TREE (willow near water / pine on cliff / lush courtyard)
-                            val isWillow = emitTreeCell(grid, x, y, z, cx, cy, cz, s, rock, wall, wood, foliage)
+                            val isWillow = if (reuse != null && !bankTree) {
+                                isAdjacentTo(grid, x, y, z, CellType.WATER) ||
+                                    (y > 0 && isAdjacentTo(grid, x, y-1, z, CellType.WATER))
+                            } else emitTreeCell(grid, x, y, z, cx, cy, cz, s,
+                                if (reuse == null) skyline else null, wood, foliage)
                             if (isWillow) willowTreeCount++
                         }
 
@@ -269,10 +381,17 @@ object IsleGrammarEngine {
             map
         }
 
-        val bucketMeshes = builders.mapValues { it.value.build() }
+        val bucketMeshes = builders.mapValues { (type, builder) ->
+            val mesh = builder.build()
+            reuse?.fixed?.get(type)?.takeIf { it.sameContentAs(mesh) } ?: mesh
+        }
+        val skylineMeshes = reuse?.skyline ?: if (split) skyline.mapValues { it.value.build() } else emptyMap()
+        val spanMeshes = buildSpans(grid).mapValues { (type, mesh) ->
+            reuse?.bridges?.get(type)?.takeIf { it.sameContentAs(mesh) } ?: mesh
+        }
         var totalVerts = 0
         var totalTris = 0
-        for (m in bucketMeshes.values) {
+        for (m in bucketMeshes.values + skylineMeshes.values + spanMeshes.values) {
             totalVerts += m.vertexCount
             totalTris += m.triangleCount
         }
@@ -321,7 +440,7 @@ object IsleGrammarEngine {
             ruleCounts = ruleCounts,
             extensionRuleCounts = extensionCounts,
         )
-        return IsleBuildResult(bucketMeshes, metrics)
+        return IsleBuildResult(bucketMeshes, metrics, spanMeshes, skylineMeshes)
     }
 
     private fun cellKey(x: Int, y: Int, z: Int): Int = (y * 16 + z) * 16 + x
@@ -471,8 +590,9 @@ object IsleGrammarEngine {
         val jitterZ = (h2 - 0.5f) * 0.10f * s
 
         // Upper lush mossy rock collar directly under y = 0
-        val collarDepth = 0.24f * s
-        rock.addFrustum(
+        val rim = depthRing == 1
+        val collarDepth = (0.18f + 0.14f*h2) * s
+        if (rim) rock.addFrustum(
             cx = cx, y0 = -collarDepth, cz = cz,
             hx0 = 0.49f * s, hz0 = 0.49f * s,
             y1 = 0.01f * s,
@@ -495,9 +615,12 @@ object IsleGrammarEngine {
         }
         rock.addFrustum(
             cx = cx + pullX * 0.45f, y0 = -midDrop, cz = cz + pullZ * 0.45f,
-            hx0 = midHalf, hz0 = midHalf,
-            y1 = -collarDepth,
-            hx1 = 0.49f * s, hz1 = 0.49f * s,
+            // Continue interior columns directly to the ground. Only the
+            // outer ring has a visible moss lip, pierced by uneven stone ledges.
+            hx0 = if (rim) midHalf*(0.85f+0.38f*h1) else midHalf,
+            hz0 = if (rim) midHalf*(0.85f+0.38f*h2) else midHalf,
+            y1 = if (rim) -collarDepth else 0.01f*s,
+            hx1 = (if (rim) 0.49f else 0.52f)*s, hz1 = (if (rim) 0.49f else 0.52f)*s,
             u = 0.38f,
             capTop = false, capBottom = true,
             dxTop = -pullX * 0.45f, dzTop = -pullZ * 0.45f,
@@ -553,9 +676,13 @@ object IsleGrammarEngine {
             // Keep the center of a spillway clear.
             val side = if (grid.get(x, 0, z) == CellType.WATER) 0.40f else (seed - 0.5f) * 0.48f
             val ledge = edgePoint(cx, cz, dx, dz, side, -(0.13f + seed * 0.14f) * s, 0.49f)
+            val span = (0.145f + 0.102f*density)*s
+            val hx = if (dx == 0) span else 0.136f*s
+            val hz = if (dz == 0) span else 0.136f*s
             rock.addFrustum(
-                ledge.x, ledge.y - 0.12f * s, ledge.z, 0.08f * s, 0.08f * s,
-                ledge.y, 0.13f * s, 0.13f * s, u = 0.38f, topU = 0.12f,
+                ledge.x-dx*0.073f*s, ledge.y-(0.14f+seed*0.15f)*s, ledge.z-dz*0.073f*s,
+                hx*0.72f, hz*0.72f, ledge.y, hx, hz,
+                u = 0.38f, topU = 0.12f, dxTop = dx*0.073f*s, dzTop = dz*0.073f*s,
             )
             val spread = if (density < 0.28f) 1 else 0
             for (j in -spread..spread) {
@@ -608,10 +735,29 @@ object IsleGrammarEngine {
         val ne = Vec3(cx + hs, waterY, cz - hs)
         val se = Vec3(cx + hs, waterY, cz + hs)
         val sw = Vec3(cx - hs, waterY, cz + hs)
-        water.addTexturedTri(sw, se, cPt, uL, 0.06f, uR, 0.06f, uM, 0.50f)
-        water.addTexturedTri(se, ne, cPt, uR, 0.06f, uR, 0.94f, uM, 0.50f)
-        water.addTexturedTri(ne, nw, cPt, uR, 0.94f, uL, 0.94f, uM, 0.50f)
-        water.addTexturedTri(nw, sw, cPt, uL, 0.94f, uL, 0.06f, uM, 0.50f)
+        if (grid.canal == null) {
+            water.addTexturedTri(sw, se, cPt, uL, 0.06f, uR, 0.06f, uM, 0.50f)
+            water.addTexturedTri(se, ne, cPt, uR, 0.06f, uR, 0.94f, uM, 0.50f)
+            water.addTexturedTri(ne, nw, cPt, uR, 0.94f, uL, 0.94f, uM, 0.50f)
+            water.addTexturedTri(nw, sw, cPt, uL, 0.94f, uL, 0.06f, uM, 0.50f)
+        } else {
+            // The four cells sharing a corner must agree on shoreline depth, even across grid seams.
+            fun depth(i: Int, j: Int): Float {
+                for (a in i-1..i) for (b in j-1..j) {
+                    val bank = grid.get(a,y,b)
+                    if (bank != CellType.WATER && bank != CellType.EMPTY) return 0.266f
+                }
+                return 0.401f + 0.066f*hash01(i,y,j,19)
+            }
+            val corners = arrayOf(sw,se,ne,nw)
+            val u = floatArrayOf(depth(x,z+1),depth(x+1,z+1),depth(x+1,z),depth(x,z))
+            val mid = 0.414f + 0.055f*hash01(x,y,z,52)
+            for (i in 0..3) {
+                val j = (i+1)%4
+                water.addTexturedTri(corners[i],corners[j],cPt, u[i],if (i<2) 0.06f else 0.94f,
+                    u[j],if (j<2) 0.06f else 0.94f, mid,0.5f)
+            }
+        }
 
         val above = grid.get(x, y + 1, z)
         val bridge = bridges[cellKey(x, y, z)] ?: bridges[cellKey(x, y + 1, z)]?.takeIf { it.elevated }
@@ -649,7 +795,7 @@ object IsleGrammarEngine {
             // Waterside stone landing step when facing a HOUSE
             if (nb == CellType.HOUSE) {
                 val stepLen = 0.24f * s
-                val stepD = 0.18f * s
+                val stepD = (if (grid.canal != null) 0.08f else 0.18f) * s
                 when (tag) {
                     "W" -> wall.addBox(cx - hs + curbW, basinTop, cz - stepLen, cx - hs + curbW + stepD, waterY + 0.05f * s, cz + stepLen, u = 0.68f)
                     "E" -> wall.addBox(cx + hs - curbW - stepD, basinTop, cz - stepLen, cx + hs - curbW, waterY + 0.05f * s, cz + stepLen, u = 0.68f)
@@ -674,7 +820,7 @@ object IsleGrammarEngine {
             above == CellType.EMPTY &&
             x in 2..7 && z in 2..7 &&
             (alongZCanal || alongXCanal)
-        val lotus = !spawnedBoat && openWater && bridge == null && above == CellType.EMPTY && (nearLotusBank || seed < 0.60f)
+        val lotus = grid.canal == null && !spawnedBoat && openWater && bridge == null && above == CellType.EMPTY && (nearLotusBank || seed < 0.60f)
         if (spawnedBoat) {
             emitWupengBoat(cx, waterY, cz, s, alongX = alongXCanal && !alongZCanal, wood = wood, roof = roof, glow = glow)
         }
@@ -692,8 +838,26 @@ object IsleGrammarEngine {
                 glint(d)
                 if (bridge != null) glint(-d)
             }
-        } else if (!lotus && hash01(x, y, z, 53) > 0.45f) {
+        } else if (grid.canal == null && !lotus && hash01(x, y, z, 53) > 0.45f) {
             water.addCenteredBox(cx, waterY + 0.008f * s, cz, 0.15f * s, 0.003f * s, 0.022f * s, u = 0.86f)
+        }
+        if (grid.canal != null && bridge == null && above == CellType.EMPTY && openWater) {
+            // Tuck leaves into the bank corners, outside the hull and the turning circle.
+            val bank = edges.firstOrNull { (dx, dz) ->
+                val near = grid.get(x + dx, y, z + dz)
+                near == CellType.TREE || (near == CellType.STONE && Waterways.alongX(grid, Moor(x, z)) == null)
+            }
+            if (bank != null) {
+                val (dx, dz) = bank
+                val side = if (seed < 0.5f) 1f else -1f
+                for (i in 0..2) {
+                    val offset = (0.29f - 0.13f*i)*side
+                    val p = edgePoint(cx, cz, dx, dz, offset, waterY + (0.017f + 0.002f*i)*s, 0.294f + i*0.015f)
+                    emitLotusPad(foliage, p, (0.083f - 0.014f*i)*s, seed*9f + i*1.8f, if (i == 1) 0.42f else 0.14f)
+                    if (i == 0) foliage.addFoliageCluster(p.x, p.y + 0.024f*s, p.z, 0.047f*s, 0.059f*s, 0.046f*s,
+                        sides = 6, uTop = 0.9f, uBot = 0.9f, angleOffset = seed)
+                }
+            }
         }
         if (lotus) {
             // Place both pads opposite the light, inside the nearest landing step.
@@ -715,6 +879,50 @@ object IsleGrammarEngine {
     /**
      * Handcrafted miniature Jiangnan Wupeng awning boat (乌篷船) drifting along open village canals.
      */
+    // Separate panes fit behind the existing lattice. Changing the lights never rebuilds a house.
+    fun dockLights(grid: IsleGrid): BucketMeshData {
+        val mesh = BucketMeshBuilder(MaterialBucket.GLOW)
+        val goal = grid.canal?.goal ?: return mesh.build()
+        val s = IsleSpec.CELL_SIZE
+        val cx = (goal.x - 4.5f)*s
+        val cz = (goal.z - 4.5f)*s
+        for ((dx, dz) in edges) {
+            if (grid.get(goal.x + dx, 0, goal.z + dz) != CellType.HOUSE) continue
+            fun corner(w: Float, h: Float) = edgePoint(cx, cz, dx, dz, w, h*s, 0.553f)
+            mesh.addBandQuad(corner(-0.147f, 0.436f), corner(0.147f, 0.436f),
+                corner(0.147f, 0.804f), corner(-0.147f, 0.804f), bandU = 0.18f, sweepU = true)
+            for (i in 0..2) {
+                fun shimmer(w: Float, d: Float) = edgePoint(cx, cz, dx, dz, w, 0.404f*s, 0.28f - i*0.051f + d)
+                val width = 0.10f - i*0.021f
+                mesh.addQuad(shimmer(-width, 0f), shimmer(0f, 0.012f), shimmer(width, 0f), shimmer(0f, -0.012f), u = 0.19f)
+            }
+        }
+        return mesh.build()
+    }
+
+    fun boatMeshes(): List<BucketMeshData> {
+        val hull = BucketMeshBuilder(MaterialBucket.WOOD)
+        val canopy = BucketMeshBuilder(MaterialBucket.ROOF)
+        val light = BucketMeshBuilder(MaterialBucket.GLOW)
+        emitWupengBoat(0f, 0f, 0f, IsleSpec.CELL_SIZE, false, hull, canopy, light)
+        val s = IsleSpec.CELL_SIZE
+        // The bow lamp breaks into two short glints on the water.
+        for (side in listOf(-1f, 1f)) {
+            fun glint(x: Float, z: Float) = Vec3(side*x*s, 0.016f*s, z*s)
+            light.addQuad(glint(0.082f, 0.198f), glint(0.105f, 0.179f),
+                glint(0.13f, 0.104f), glint(0.096f, 0.154f), u = 0.17f)
+        }
+        // Split bamboo battens follow the tapered canopy, inside the collision envelope.
+        for (z in listOf(-0.09f, 0f, 0.09f)) {
+            for (side in listOf(-1f, 1f)) {
+                fun rib(x: Float, h: Float, dz: Float) = Vec3(side*x*s, h*s, (z+dz)*s)
+                hull.addQuad(rib(0.095f, 0.066f, -0.008f), rib(0.095f, 0.066f, 0.008f),
+                    rib(0.046f, 0.17f, 0.008f), rib(0.046f, 0.17f, -0.008f), u = 0.47f)
+            }
+        }
+        return listOf(hull.build(), canopy.build(), light.build())
+    }
+
     private fun emitWupengBoat(
         cx: Float, waterY: Float, cz: Float, s: Float,
         alongX: Boolean,
@@ -786,9 +994,9 @@ object IsleGrammarEngine {
             val side = lane * 0.18f
             val bottom = -(1.18f + seed * 0.18f + (1 - abs(lane)) * 0.14f) * s
             fun point(t: Float, sign: Int): Vec3 {
-                val out = 0.5f + t * (0.36f - t * 0.11f)
+                val out = 0.5f + t * (0.45f - t * 0.14f + 0.046f*sin(seed*7f+lane))
                 val y = waterY + (bottom - waterY) * t * t
-                return edgePoint(cx, cz, dx, dz, side + sign * (0.09f - t * t * 0.019f), y, out)
+                return edgePoint(cx, cz, dx, dz, side + sign * (0.09f - t * t * 0.056f) + t*t*0.027f*sin(t*8f+seed+lane), y, out)
             }
             var left = point(0f, -1)
             var right = point(0f, 1)
@@ -800,11 +1008,23 @@ object IsleGrammarEngine {
                 val vBot = 0.05f + (i / 5f) * 0.90f
                 // Single-sided veil (WATER material uses MaterialCullingMode.NONE; eliminates redundant backface quads)
                 water.addBandQuad(a, b, right, left, bandU = u, vBot = vBot, vTop = vTop, sweepU = false)
+                val front = Vec3(dx*0.008f*s, 0f, dz*0.008f*s)
+                val edge = if (lane < 0) 0.20f else 0.74f
+                val width = (0.102f + 0.066f*sin(i*1.8f+lane))
+                val start = a + (b-a)*edge + front
+                val end = left + (right-left)*edge + front
+                water.addQuad(start, start+(b-a)*width, end+(right-left)*width, end, u = 0.86f)
                 left = a
                 right = b
             }
             val lip = edgePoint(cx, cz, dx, dz, side, waterY, 0.51f)
             val foot = (left + right) * 0.5f
+            for (i in 1..4) {
+                val x = foot.x + 0.057f*s*cos(seed*8f+lane+i)
+                val z = foot.z + 0.054f*s*sin(seed*8f+i)
+                val h = foot.y + i*0.083f*s
+                water.addPrism(x,h,z,0.015f*s,h+0.058f*s,0f,4,u = 0.87f)
+            }
             // Sleek flattened white-foam mist plumes instead of spherical pom-poms
             water.addFoliageCluster(lip.x, lip.y, lip.z, 0.082f * s, 0.018f * s, 0.082f * s,
                 sides = 6, uTop = 0.86f, uBot = 0.86f, angleOffset = seed)
@@ -821,13 +1041,13 @@ object IsleGrammarEngine {
         alongX: Boolean,
         wall: BucketMeshBuilder,
         wood: BucketMeshBuilder,
-        roof: BucketMeshBuilder,
         glow: BucketMeshBuilder,
+        rise: Float = 0.38f,
     ) {
         val segments = 6
         val halfSpan = 0.60f * s
         val halfWidth = 0.30f * s
-        val archRise = 0.38f * s
+        val archRise = rise * s
         val deckThick = 0.12f * s
 
         fun archY(t: Float): Float {
@@ -931,10 +1151,24 @@ object IsleGrammarEngine {
                 wood.addCenteredBox(p.x, p.y + postH * 0.5f, p.z, 0.028f * s, postH * 0.5f, 0.028f * s, u = 0.22f)
             }
         }
+        if (rise <= Waterways.rise(2)) {
+            for (side in listOf(-halfWidth + 0.036f*s, halfWidth - 0.036f*s)) {
+                for ((a, b) in (postTs.toList() + 0f).sorted().zipWithNext()) {
+                    val p = pt(a * halfSpan, archY(a) + deckThick + 0.20f*s, side)
+                    val q = pt(b * halfSpan, archY(b) + deckThick + 0.20f*s, side)
+                    val w = 0.018f*s
+                    val h = Vec3(0f, 0.034f*s, 0f)
+                    val d = if (alongX) Vec3(0f, 0f, w) else Vec3(w, 0f, 0f)
+                    wood.addQuad(p-d, q-d, q-d+h, p-d+h, u = 0.18f)
+                    wood.addQuad(p+d, p+d+h, q+d+h, q+d, u = 0.18f)
+                    wood.addQuad(p-d+h, q-d+h, q+d+h, p+d+h, u = 0.42f)
+                }
+            }
+        }
         // Two glowing lanterns crowning the center arch posts!
         for (side in floatArrayOf(-halfWidth + 0.036f * s, halfWidth - 0.036f * s)) {
             val p = pt(0f, archY(0f) + deckThick + 0.24f * s, side)
-            emitLantern(p.x, p.y, p.z, s * 0.92f, wood, roof, glow)
+            emitLantern(p.x, p.y, p.z, s * 0.92f, wood, glow)
         }
     }
 
@@ -968,6 +1202,15 @@ object IsleGrammarEngine {
                     r0 = pillarR, y1 = pillarTop, r1 = pillarR * 0.92f,
                     sides = 6, u = 0.18f,
                 )
+            }
+        }
+        if (grid.canal != null) {
+            for (sx in listOf(-1,1)) for (sz in listOf(-1,1)) {
+                val px = cx + sx*pillarOffset
+                val pz = cz + sz*pillarOffset
+                wall.addPrism(px, cy+0.22f*s, pz, 0.076f*s, cy+0.312f*s, 0.060f*s, 8, 0.36f)
+                wood.addCenteredBox(px+sx*0.039f*s, pillarTop-0.123f*s, pz, 0.114f*s, 0.031f*s, 0.039f*s, u = 0.45f)
+                wood.addCenteredBox(px, pillarTop-0.066f*s, pz+sz*0.055f*s, 0.044f*s, 0.030f*s, 0.141f*s, u = 0.45f)
             }
         }
         // Upper lintel beams
@@ -1011,6 +1254,12 @@ object IsleGrammarEngine {
                 height = 0.34f * s,
                 eaveFlare = 0.26f, cornerLift = 0.24f,
             )
+            if (grid.canal != null) {
+                glow.addPrism(cx, pillarTop+0.707f*s, cz, 0.065f*s, pillarTop+0.767f*s, 0.046f*s, 8, 0.15f)
+                for ((dx, dz) in listOf(-1 to 1, 1 to -1)) {
+                    emitLantern(cx + dx*0.418f*s, pillarTop-0.119f*s, cz+dz*0.418f*s, s*0.80f, wood, glow)
+                }
+            }
             // Rooftop finial spire (宝顶)
             roof.addPrism(cx, pillarTop + 0.70f * s, cz, 0.055f * s, pillarTop + 0.86f * s, 0f, sides = 6, u = 0.76f)
         } else {
@@ -1024,7 +1273,7 @@ object IsleGrammarEngine {
         }
 
         // Hanging warm central lantern inside the pavilion!
-        emitLantern(cx, pillarTop - 0.16f * s, cz, s * 1.05f, wood, roof, glow)
+        emitLantern(cx, pillarTop - 0.16f * s, cz, s * 1.05f, wood, glow)
     }
 
     // =========================================================================
@@ -1072,10 +1321,8 @@ object IsleGrammarEngine {
         grid: IsleGrid,
         x: Int, y: Int, z: Int,
         cx: Float, cy: Float, cz: Float, s: Float, hs: Float,
-        wall: BucketMeshBuilder,
-        roof: BucketMeshBuilder,
-        wood: BucketMeshBuilder,
-        glow: BucketMeshBuilder,
+        banks: Map<MaterialBucket, BucketMeshBuilder>,
+        structure: Map<MaterialBucket, BucketMeshBuilder>?,
         cutawayOpenTop: Boolean = false,
     ): HouseEmitStats {
         val above = grid.get(x, y + 1, z)
@@ -1091,34 +1338,38 @@ object IsleGrammarEngine {
         val zMin = cz - if (nN) hs else 0.43f * s
         val zMax = cz + if (nS) hs else 0.43f * s
 
-        // Cull interior vertical wall faces shared between adjacent connected HOUSE cells
-        var wallFaceMask = BucketMeshBuilder.FACE_TOP
-        if (!nS) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_FRONT
-        if (!nN) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_BACK
-        if (!nE) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_RIGHT
-        if (!nW) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_LEFT
-
-        // Ground plinth for y == 0 (or standing above water)
         val plinthTop = if (y == 0) cy + 0.18f * s else cy + 0.06f * s
-        wall.addBox(
-            xMin - 0.015f * s, cy, zMin - 0.015f * s,
-            xMax + 0.015f * s, plinthTop, zMax + 0.015f * s,
-            u = 0.84f, topU = 0.68f, sweepU = true, faceMask = wallFaceMask or BucketMeshBuilder.FACE_BOTTOM,
-        )
-
-        // Crisp whitewashed Jiangnan plaster main body (full 2D plaster grain + eaves shadow texture)
         val wallTop = cy + s
-        wall.addBox(
-            xMin, plinthTop, zMin, xMax, wallTop, zMax,
-            u = 0.14f, topU = 0.36f, includeBottom = false, sweepU = true, faceMask = wallFaceMask,
-        )
+        if (structure != null) {
+            val wall = structure.getValue(MaterialBucket.WALL)
+            val wood = structure.getValue(MaterialBucket.WOOD)
+            // Cull interior vertical wall faces shared between adjacent connected HOUSE cells
+            var wallFaceMask = BucketMeshBuilder.FACE_TOP
+            if (!nS) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_FRONT
+            if (!nN) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_BACK
+            if (!nE) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_RIGHT
+            if (!nW) wallFaceMask = wallFaceMask or BucketMeshBuilder.FACE_LEFT
 
-        // Exposed dark cedar corner timber posts on free corners
-        val postT = 0.036f * s
-        if (!nW && !nN) wood.addBox(xMin - postT * 0.4f, plinthTop, zMin - postT * 0.4f, xMin + postT, wallTop, zMin + postT, u = 0.18f)
-        if (!nE && !nN) wood.addBox(xMax - postT, plinthTop, zMin - postT * 0.4f, xMax + postT * 0.4f, wallTop, zMin + postT, u = 0.18f)
-        if (!nW && !nS) wood.addBox(xMin - postT * 0.4f, plinthTop, zMax - postT, xMin + postT, wallTop, zMax + postT * 0.4f, u = 0.18f)
-        if (!nE && !nS) wood.addBox(xMax - postT, plinthTop, zMax - postT, xMax + postT * 0.4f, wallTop, zMax + postT * 0.4f, u = 0.18f)
+            // Ground plinth for y == 0 (or standing above water)
+            wall.addBox(
+                xMin - 0.015f * s, cy, zMin - 0.015f * s,
+                xMax + 0.015f * s, plinthTop, zMax + 0.015f * s,
+                u = 0.84f, topU = 0.68f, sweepU = true, faceMask = wallFaceMask or BucketMeshBuilder.FACE_BOTTOM,
+            )
+
+            // Crisp whitewashed Jiangnan plaster main body (full 2D plaster grain + eaves shadow texture)
+            wall.addBox(
+                xMin, plinthTop, zMin, xMax, wallTop, zMax,
+                u = 0.14f, topU = 0.36f, includeBottom = false, sweepU = true, faceMask = wallFaceMask,
+            )
+
+            // Exposed dark cedar corner timber posts on free corners
+            val postT = 0.036f * s
+            if (!nW && !nN) wood.addBox(xMin - postT * 0.4f, plinthTop, zMin - postT * 0.4f, xMin + postT, wallTop, zMin + postT, u = 0.18f)
+            if (!nE && !nN) wood.addBox(xMax - postT, plinthTop, zMin - postT * 0.4f, xMax + postT * 0.4f, wallTop, zMin + postT, u = 0.18f)
+            if (!nW && !nS) wood.addBox(xMin - postT * 0.4f, plinthTop, zMax - postT, xMin + postT, wallTop, zMax + postT * 0.4f, u = 0.18f)
+            if (!nE && !nS) wood.addBox(xMax - postT, plinthTop, zMax - postT, xMax + postT * 0.4f, wallTop, zMax + postT * 0.4f, u = 0.18f)
+        }
 
         // Rule 9 & 10: Glowing lattice windows, doorways & hanging eave lanterns on exposed facades
         var windows = 0
@@ -1129,12 +1380,137 @@ object IsleGrammarEngine {
             val isExposed = nb == CellType.EMPTY || nb == CellType.WATER || nb == CellType.TREE || nb == CellType.STONE
             if (!isExposed) continue
 
-            val isDoorFace = y == 0 && nb == CellType.STONE
-            emitFacadeWindowOrDoor(dx, dz, plinthTop, wallTop, cx, cz, s, isDoorFace, wood, glow)
-            windows++
-
-            // Hang glowing red lantern under eaves facing WATER or STONE walkway (deterministic rhythm)
+            // Re-evaluate the full set of bank-facing openings, including the
+            // two-cell tea shop rule and the per-house limit of two lanterns.
+            val bank = y == 0 && (nb == CellType.STONE || nb == CellType.WATER)
             val wantsLantern = (nb == CellType.WATER || (nb == CellType.STONE && ((x + z + y) % 2 == 0))) && lanterns < 2
+            if (wantsLantern) lanterns++
+            windows++
+            val target = if (bank) banks else structure ?: continue
+            val wall = target.getValue(MaterialBucket.WALL)
+            val roof = target.getValue(MaterialBucket.ROOF)
+            val wood = target.getValue(MaterialBucket.WOOD)
+            val glow = target.getValue(MaterialBucket.GLOW)
+            val foliage = target.getValue(MaterialBucket.FOLIAGE)
+            val isDoorFace = y == 0 && nb == CellType.STONE
+            val goal = grid.canal?.goal
+            val dockWindow = y == 0 && goal != null && x + dx == goal.x && z + dz == goal.z
+            emitFacadeWindowOrDoor(dx, dz, plinthTop, wallTop, cx, cz, s, isDoorFace, wood,
+                if (dockWindow) wood else glow)
+
+            if (grid.canal != null) {
+                // The lintel, rafters and awning follow the exposed facade, never the party wall.
+                fun beam(at: Float, h: Float, out: Float, width: Float, height: Float, depth: Float,
+                         timber: BucketMeshBuilder = wood) {
+                    val p = edgePoint(cx, cz, dx, dz, at, cy + h*s, out)
+                    timber.addCenteredBox(p.x, p.y, p.z, (if (dx == 0) width else depth)*s,
+                        height*s, (if (dx == 0) depth else width)*s, u = 0.18f)
+                }
+                fun face(at: Float, h: Float, out: Float) = edgePoint(cx, cz, dx, dz, at, cy+h*s, out)
+                // The lintel and rafter ends stay in place when a doorway becomes a window.
+                if (structure != null) {
+                    val frame = structure.getValue(MaterialBucket.WOOD)
+                    beam(0f, 0.908f, 0.446f, 0.444f, 0.033f, 0.026f, frame)
+                    for (i in -2..2) {
+                        val r = i * 0.178f
+                        val left = face(r-0.016f,0.936f,0.536f)
+                        val right = face(r+0.016f,0.936f,0.536f)
+                        frame.addQuad(left, right, face(r+0.021f,0.992f,0.536f), face(r-0.021f,0.992f,0.536f), u = 0.46f)
+                        frame.addQuad(left, face(r-0.016f,0.924f,0.44f), face(r+0.016f,0.924f,0.44f), right, u = 0.18f)
+                    }
+                }
+                val seed = hash01(x, y, z, 149 + dx + 3*dz)
+                // A shopfront flanked by two neighbours can open a tea counter onto a clear plaza.
+                val teaShop = isDoorFace && grid.get(x+dx, 1, z+dz) == CellType.EMPTY &&
+                    grid.get(x+2*dx, 0, z+2*dz) == CellType.STONE &&
+                    grid.get(x+dz, 0, z-dx) == CellType.HOUSE && grid.get(x-dz, 0, z+dx) == CellType.HOUSE &&
+                    (grid.get(x+dx+dz, 0, z+dz-dx) == CellType.STONE ||
+                        grid.get(x+dx-dz, 0, z+dz+dx) == CellType.STONE)
+                if (nb == CellType.TREE) {
+                    // A rooted vine follows the unglazed strip between jamb and corner post.
+                    val side = if (seed < 0.5f) -1f else 1f
+                    val foot = if (y == 0) 0.30f else 0.04f
+                    val stem = Vec3(dz*0.008f*s, 0f, -dx*0.008f*s)
+                    var p = face(side*0.325f,foot,0.447f)
+                    foliage.addCrown(p,0.148f*s,0.375f,seed)
+                    for (i in 1..4) {
+                        val a = side*(0.31f + 0.042f*sin(seed*6f+i))
+                        val h = foot + (0.37f+seed*0.18f)*i/4f
+                        val q = face(a,h,0.444f)
+                        val spread = if (i%2 == 0) 0.083f else -0.083f
+                        foliage.addQuad(p-stem, p+stem, q+stem, q-stem, u = 0.625f)
+                        val tip = face(a+spread,h-0.054f,0.479f)
+                        val shade = if (i<3) 0.375f else 0.125f
+                        if (spread > 0f) foliage.addTri(p,tip,q,u = shade) else foliage.addTri(p,q,tip,u = shade)
+                        p = q
+                    }
+                }
+                if (y > 0 && nb == CellType.EMPTY) {
+                    val street = grid.get(x+dx, y-1, z+dz)
+                    val balcony = street == CellType.STONE || street == CellType.WATER || street == CellType.EMPTY
+                    if (balcony) {
+                        // Cantilevered floor, upper rail and open timber balusters.
+                        beam(0f, 0.106f, 0.536f, 0.364f, 0.026f, 0.109f)
+                        beam(0f, 0.271f, 0.624f, 0.372f, 0.018f, 0.021f)
+                        for (i in -3..3) {
+                            val w = if (abs(i) == 3) 0.022f else 0.010f
+                            val r = 0.113f*i
+                            wood.addQuad(face(r-w,0.13f,0.626f), face(r+w,0.13f,0.626f),
+                                face(r+w,0.26f,0.626f), face(r-w,0.26f,0.626f), u = 0.46f)
+                        }
+                        for (side in listOf(-0.34f, 0.34f)) {
+                            beam(side, 0.269f, 0.528f, 0.017f, 0.019f, 0.101f)
+                            beam(side, 0.595f, 0.548f, 0.018f, 0.33f, 0.019f)
+                        }
+                        if (seed < 0.72f) {
+                            val sign = if (seed < 0.36f) -1f else 1f
+                            for (i in 0..2) {
+                                val p = face(sign*(0.28f - 0.076f*i), 0.239f-0.026f*i, 0.638f)
+                                foliage.addCrown(p, s*(0.097f-i*0.012f), if (i==0) 0.125f else 0.375f, seed+i)
+                                if (i==0) foliage.addCrown(p+Vec3(0f,0.056f*s,0f), 0.039f*s, 0.875f, seed,4)
+                            }
+                        }
+                    }
+                    beam(0f, 0.29f, 0.449f, 0.21f, 0.021f, 0.048f)
+                    for (side in listOf(-1,1)) {
+                        val x0 = side*0.103f
+                        wood.addQuad(face(x0-0.008f,0.311f,0.451f), face(x0+0.008f,0.311f,0.451f),
+                            face(x0+0.008f,0.809f,0.451f), face(x0-0.008f,0.809f,0.451f), u = 0.16f)
+                        beam(side*0.311f, 0.854f, 0.46f, 0.057f, 0.025f, 0.056f)
+                    }
+                }
+                if (teaShop) {
+                    beam(0f, 0.728f, 0.698f, 0.365f, 0.026f, 0.104f)
+                    for (side in listOf(-0.33f,0.33f)) beam(side, 0.758f, 0.708f, 0.021f, 0.218f, 0.022f)
+                    for (i in -2..2) {
+                        val r = i*0.16f
+                        val u = if (i%2 == 0) 0.37f else 0.13f
+                        roof.addBandQuad(face(r-0.08f,0.976f,0.831f), face(r+0.08f,0.976f,0.831f),
+                            face(r+0.08f,1.069f,0.448f), face(r-0.08f,1.069f,0.448f), u)
+                        roof.addQuad(face(r-0.078f,0.894f,0.829f), face(r+0.078f,0.894f,0.829f),
+                            face(r+0.08f,0.976f,0.831f), face(r-0.08f,0.976f,0.831f), u)
+                        wall.addTri(face(r-0.042f,0.943f,0.835f), face(r+0.042f,0.943f,0.835f),
+                            face(r,0.906f,0.835f), u = 0.36f)
+                    }
+                    for (i in -1..1) {
+                        val p = face(i*0.162f,0.754f,0.723f)
+                        wall.addPrism(p.x,p.y,p.z,0.034f*s,p.y+0.064f*s,0.059f*s,6,0.34f)
+                    }
+                    val jar = face(-0.28f,0.54f,0.883f)
+                    wood.addPrism(jar.x,jar.y,jar.z,0.082f*s,jar.y+0.14f*s,0.105f*s,8,0.46f)
+                    for (i in 0..5) {
+                        val leaf = jar+Vec3(cos(i*2.4f)*0.075f,0.165f+0.021f*i,sin(i*2.4f)*0.075f)*s
+                        foliage.addCrown(leaf, 0.092f*s, if (i<3) 0.375f else 0.125f, seed+i)
+                    }
+                } else if (nb == CellType.WATER || (isDoorFace && hash01(x, y, z, 35) > 0.56f)) {
+                    roof.addRibbedSlope(face(-0.36f, 0.84f, 0.65f), face(0.36f, 0.84f, 0.65f),
+                        face(0.33f, 0.94f, 0.432f), face(-0.33f, 0.94f, 0.432f), count = 5)
+                    beam(0f, 0.831f, 0.63f, 0.36f, 0.018f, 0.022f)
+                    for (side in listOf(-0.28f, 0.28f)) beam(side, 0.65f, 0.464f, 0.017f, 0.218f, 0.024f)
+                }
+            }
+
+            // Hang glowing red lantern under eaves facing WATER or STONE walkway.
             if (wantsLantern) {
                 val lx = when (tag) {
                     "W" -> xMin - 0.08f * s
@@ -1147,11 +1523,15 @@ object IsleGrammarEngine {
                     else -> cz
                 }
                 val offset = if (isDoorFace) 0.30f * s else 0f
-                emitLantern(lx + dz * offset, wallTop - 0.15f * s, lz - dx * offset, s * 0.88f, wood, roof, glow)
-                lanterns++
+                emitLantern(lx + dz * offset, wallTop - 0.15f * s, lz - dx * offset, s * 0.88f, wood, glow)
             }
         }
 
+        if (structure == null) return HouseEmitStats(false, 0, false, windows, lanterns)
+        val wall = structure.getValue(MaterialBucket.WALL)
+        val roof = structure.getValue(MaterialBucket.ROOF)
+        val wood = structure.getValue(MaterialBucket.WOOD)
+        val glow = structure.getValue(MaterialBucket.GLOW)
         // Rule 8: MULTI_STORY_CORRIDOR (or true architectural cross-section cut in cutaway mode)
         if (hasUpperStructure || cutawayOpenTop) {
             val eaveOver = 0.11f * s
@@ -1209,7 +1589,10 @@ object IsleGrammarEngine {
         val connected = hasX || hasZ
         var gables = 0
         val roofBaseY = wallTop - 0.02f * s
-        val roofH = 0.46f * s
+        val eave = if (grid.canal == null) 0.54f*s else hs
+        val junction = hasX && hasZ && grid.canal != null
+        val roofH = if (grid.canal != null && !connected)
+            (0.40f + 0.18f * hash01(x, y, z, 5))*s else 0.46f*s
 
         when {
             !hasX && !hasZ -> {
@@ -1230,7 +1613,7 @@ object IsleGrammarEngine {
                 val rx1 = cx + if (nE) hs else 0.47f * s
                 val rcx = (rx0 + rx1) * 0.5f
                 val rhx = (rx1 - rx0) * 0.5f
-                emitConnectedGableRoof(roof, rcx, roofBaseY, cz, rhx, 0.54f * s, roofH, alongX = true)
+                emitConnectedGableRoof(roof, rcx, roofBaseY, cz, rhx, eave, roofH, alongX = true)
 
                 // Rule 7: Stepped horse-head firewall gable (马头墙) at free X ends
                 if (!nW) {
@@ -1249,7 +1632,7 @@ object IsleGrammarEngine {
                 val rz1 = cz + if (nS) hs else 0.47f * s
                 val rcz = (rz0 + rz1) * 0.5f
                 val rhz = (rz1 - rz0) * 0.5f
-                emitConnectedGableRoof(roof, cx, roofBaseY, rcz, 0.54f * s, rhz, roofH, alongX = false)
+                emitConnectedGableRoof(roof, cx, roofBaseY, rcz, eave, rhz, roofH, alongX = false)
 
                 if (!nN) {
                     emitHorseHeadGable(wall, roof, cx, wallTop, zMin, s, alongX = false, sign = -1f)
@@ -1260,6 +1643,8 @@ object IsleGrammarEngine {
                     gables++
                 }
             }
+
+            junction -> emitJunction(roof, cx, roofBaseY, cz, s, roofH, booleanArrayOf(nW, nE, nN, nS))
 
             else -> {
                 // L / T / Cross junction: intersecting swept cross-gable roofs!
@@ -1276,12 +1661,12 @@ object IsleGrammarEngine {
 
         // Cap only exposed ridge ends, including the short arms of a junction.
         val top = roofBaseY + roofH
-        if (hasX || !connected) {
+        if (!junction && (hasX || !connected)) {
             val reach = if (connected) 0.38f else 0.16f
             if (!nW) emitChiwen(roof, cx, top, cz, s, -1, 0, reach)
             if (!nE) emitChiwen(roof, cx, top, cz, s, 1, 0, reach)
         }
-        if (hasZ) {
+        if (hasZ && !junction) {
             if (!nN) emitChiwen(roof, cx, top, cz, s, 0, -1, 0.38f)
             if (!nS) emitChiwen(roof, cx, top, cz, s, 0, 1, 0.38f)
         }
@@ -1292,6 +1677,39 @@ object IsleGrammarEngine {
             windows = windows,
             lanterns = lanterns,
         )
+    }
+
+    // Four wedges meet on the diagonals. Connected sides share the exact profile of a straight gable.
+    internal fun emitJunction(
+        roof: BucketMeshBuilder, cx: Float, base: Float, cz: Float, s: Float, h: Float, neighbours: BooleanArray,
+    ) {
+        val top = Vec3(cx, base + h, cz)
+        val u0 = BucketMeshBuilder.bandMinU(0.15f)
+        val u1 = BucketMeshBuilder.bandMaxU(0.15f)
+        for ((i, edge) in edges.withIndex()) {
+            val (dx, dz) = edge
+            fun point(side: Float, end: Float, y: Float) = edgePoint(cx, cz, dx, dz, side, base + h*y, end)
+            val left = point(-0.5f, 0.5f, 0f)
+            val right = point(0.5f, 0.5f, 0f)
+            val a = point(-0.39f, 0.39f, 0.28f)
+            val b = point(0.39f, 0.39f, 0.28f)
+            if (neighbours[i]) {
+                val ridge = point(0f, 0.5f, 1f)
+                val l = point(-0.39f, 0.5f, 0.28f)
+                val r = point(0.39f, 0.5f, 0.28f)
+                roof.addTri(left, l, a, u = 0.45f)
+                roof.addTri(right, b, r, u = 0.45f)
+                roof.addBandQuad(a, l, ridge, top, bandU = 0.15f)
+                roof.addBandQuad(r, b, top, ridge, bandU = 0.15f)
+                val p = point(0f, 0.25f, 1f)
+                roof.addCenteredBox(p.x, p.y + 0.02f*s, p.z, (if (dx == 0) 0.036f else 0.25f)*s,
+                    0.03f*s, (if (dz == 0) 0.036f else 0.25f)*s, u = 0.76f)
+            } else {
+                roof.addQuad(left, right, b, a, u = 0.45f)
+                roof.addTexturedTri(a, b, top, u0, 0.04f, u1, 0.04f, (u0+u1)*0.5f, 0.96f)
+            }
+        }
+        roof.addPrism(cx, top.y, cz, 0.065f*s, top.y + 0.115f*s, 0.026f*s, sides = 6, u = 0.76f)
     }
 
     private fun emitChiwen(
@@ -1321,6 +1739,17 @@ object IsleGrammarEngine {
     ) {
         val topY = baseY + height
         val eaveLip = 0.04f * (if (alongX) halfZ else halfX)
+        fun skirt(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+            roof.addRibbedSlope(a,b,c,d, count = 5)
+            val drop = Vec3(0f,0.035f*IsleSpec.CELL_SIZE,0f)
+            roof.addQuad(a-drop,b-drop,b,a,u = 0.84f)
+            for (i in 1..5) {
+                val p = a + (b-a)*(i/6f)
+                val side = (b-a)*0.031f
+                val offset = (a-d)*0.022f
+                roof.addTri(p-side, p-drop*1.28f+offset, p+side, u = 0.61f)
+            }
+        }
         if (alongX) {
             // Slopes down toward +Z and -Z; ridge runs along X from cx - halfX to cx + halfX
             val wRidge = Vec3(cx - halfX, topY, cz)
@@ -1339,8 +1768,8 @@ object IsleGrammarEngine {
             roof.addRibbedSlope(swMid, seMid, eRidge, wRidge, count = 5)
             roof.addRibbedSlope(neMid, nwMid, wRidge, eRidge, count = 5)
             // Lower flaring eave skirt
-            roof.addQuad(sw, se, seMid, swMid, u = 0.45f)
-            roof.addQuad(ne, nw, nwMid, neMid, u = 0.45f)
+            skirt(sw, se, seMid, swMid)
+            skirt(ne, nw, nwMid, neMid)
             // Gable end triangles (closed solid)
             roof.addTri(nw, sw, wRidge, u = 0.45f)
             roof.addTri(se, ne, eRidge, u = 0.45f)
@@ -1361,8 +1790,8 @@ object IsleGrammarEngine {
 
             roof.addRibbedSlope(nwMid, swMid, sRidge, nRidge, count = 5)
             roof.addRibbedSlope(seMid, neMid, nRidge, sRidge, count = 5)
-            roof.addQuad(nw, sw, swMid, nwMid, u = 0.45f)
-            roof.addQuad(se, ne, neMid, seMid, u = 0.45f)
+            skirt(nw, sw, swMid, nwMid)
+            skirt(se, ne, neMid, seMid)
             roof.addTri(sw, se, sRidge, u = 0.45f)
             roof.addTri(ne, nw, nRidge, u = 0.45f)
             roof.addCenteredBox(cx, topY + eaveLip, cz, 0.036f * IsleSpec.CELL_SIZE, 0.030f * IsleSpec.CELL_SIZE, halfZ, u = 0.76f)
@@ -1436,21 +1865,11 @@ object IsleGrammarEngine {
         val outer = ring(0f, 0.43f)
         val trim = ring(0.026f, 0.462f)
         val pane = ring(0.026f, 0.441f)
-        val center = pt(0f, 0f, 0.441f)
-        val uMin = BucketMeshBuilder.bandMinU(0.18f)
-        val uMax = BucketMeshBuilder.bandMaxU(0.18f)
-        val uMid = (uMin + uMax) * 0.5f
+        glow.addPane(pane, outline, 0.18f)
         for (i in outline.indices) {
             val j = (i + 1) % outline.size
-            val (ai, bi) = outline[i]
-            val (aj, bj) = outline[j]
-            val ui = uMid + ai * (uMax - uMid) * 0.92f
-            val vi = 0.50f + bi * 0.44f
-            val uj = uMid + aj * (uMax - uMid) * 0.92f
-            val vj = 0.50f + bj * 0.44f
             wood.addQuad(outer[i], outer[j], trim[j], trim[i], u = 0.22f)
             wood.addQuad(trim[i], trim[j], pane[j], pane[i], u = 0.18f)
-            glow.addTexturedTri(center, pane[i], pane[j], uMid, 0.50f, ui, vi, uj, vj)
         }
         val h = height - 0.026f
         val w = width - 0.026f
@@ -1484,7 +1903,6 @@ object IsleGrammarEngine {
     private fun emitLantern(
         lx: Float, ly: Float, lz: Float, s: Float,
         wood: BucketMeshBuilder,
-        roof: BucketMeshBuilder,
         glow: BucketMeshBuilder,
     ) {
         val bodyH = 0.13f * s
@@ -1509,6 +1927,7 @@ object IsleGrammarEngine {
         cx: Float, cy: Float, cz: Float, s: Float,
         wall: BucketMeshBuilder,
         wood: BucketMeshBuilder,
+        foliage: BucketMeshBuilder,
     ): Boolean {
         val hs = s * 0.5f
         val above = grid.get(x, y + 1, z)
@@ -1532,7 +1951,21 @@ object IsleGrammarEngine {
         // Open courtyard / terrace flagstone plaza with 2D bluestone grout texture
         val topY = cy + 0.54f * s
         wall.addBox(cx - hs, cy, cz - hs, cx + hs, topY - 0.06f * s, cz + hs, u = 0.88f, topU = 0.68f, sweepU = true)
-        wall.addBox(cx - 0.45f * s, topY - 0.06f * s, cz - 0.45f * s, cx + 0.45f * s, topY, cz + 0.45f * s, u = 0.68f, topU = 0.66f, sweepU = true)
+        if (grid.canal == null) {
+            wall.addBox(cx - 0.45f * s, topY - 0.06f * s, cz - 0.45f * s, cx + 0.45f * s, topY, cz + 0.45f * s, u = 0.68f, topU = 0.66f, sweepU = true)
+        } else {
+            // Stagger slab joints across the cell boundary so the street reads as one continuous surface.
+            for (i in -1..1) {
+                val seam = if ((z + i) % 2 == 0) 0.135f else -0.135f
+                val zc = cz + i*s/3f
+                for (side in listOf(-1, 1)) {
+                    val edge = side * 0.5f
+                    val centre = cx + (edge + seam) * 0.5f*s
+                    wall.addCenteredBox(centre, topY - 0.03f*s, zc, (abs(edge - seam)*0.5f - 0.008f)*s,
+                        0.03f*s, 0.158f*s, u = 0.84f, topU = 0.67f, sweepU = true, includeBottom = false)
+                }
+            }
+        }
 
         // Openwork Jiangnan courtyard balustrade (twin corner stone posts + mid stone rail + cedar handrail)
         var placedRail = false
@@ -1541,8 +1974,47 @@ object IsleGrammarEngine {
         val postHalf = 0.036f * s
         for ((dx, dz, tag) in edges) {
             val nb = grid.get(x + dx, y, z + dz)
+            if (y == 0 && nb == CellType.WATER && grid.canal != null) {
+                val water = Moor(x + dx, z + dz)
+                if (Waterways.alongX(grid, water) != null) continue
+                if (water == grid.canal.goal || water == grid.canal.start) {
+                    emitLanding(cx, cz, dx, dz, topY, s, wall, wood)
+                    continue
+                }
+            }
             if (nb == CellType.EMPTY || nb == CellType.WATER) {
                 placedRail = true
+                if (grid.canal != null) {
+                    val seed = hash01(x, y, z, 133 + dx + 2*dz)
+                    val bank = nb == CellType.WATER
+                    val center = (seed - 0.5f)*0.58f
+                    fun rim(at: Float, drop: Float, out: Float) =
+                        edgePoint(cx, cz, dx, dz, center+at, topY-drop*s, out)
+                    val spread = 0.102f + 0.061f*seed
+                    val root = rim(0f, -0.034f, 0.44f)
+                    foliage.addCrown(root,spread*s,0.375f,seed*6f)
+                    if (seed > 0.26f) foliage.addCrown(rim(-spread,-0.019f,0.408f),0.117f*s,0.125f,seed)
+                    if (seed > 0.74f) foliage.addCrown(root+Vec3(0f,0.088f*s,0f),0.045f*s,0.875f,seed,4)
+                    // Short moss on wet walls, a longer, leafed cascade on dry cliffs.
+                    val count = if (bank) 1 else 2 + (seed*4f).toInt()
+                    var at = 0f
+                    var w = 0.052f
+                    for (i in 0 until count) {
+                        val next = 0.043f*sin(seed*9f + i*1.6f)
+                        val end = w*0.74f
+                        val p = rim(at-w,i*0.096f,0.513f)
+                        val q = rim(at+w,i*0.096f,0.513f)
+                        val r = rim(next+end,(i+1)*0.096f,0.513f)
+                        val t = rim(next-end,(i+1)*0.096f,0.513f)
+                        foliage.addQuad(t,r,q,p,u = 0.625f)
+                        val leaf = if (i%2 == 0) next+0.109f else next-0.109f
+                        val tip = rim(leaf,(i+1.2f)*0.096f,0.548f)
+                        if (i%2 == 0) foliage.addTri(q,r,tip,u = 0.375f)
+                        else foliage.addTri(t,p,tip,u = 0.375f)
+                        at = next
+                        w = end
+                    }
+                }
                 when (tag) {
                     "W" -> {
                         val rx = cx - hs + railT * 0.5f
@@ -1585,8 +2057,7 @@ object IsleGrammarEngine {
         grid: IsleGrid,
         x: Int, y: Int, z: Int,
         cx: Float, cy: Float, cz: Float, s: Float,
-        rock: BucketMeshBuilder,
-        wall: BucketMeshBuilder,
+        garden: Map<MaterialBucket, BucketMeshBuilder>?,
         wood: BucketMeshBuilder,
         foliage: BucketMeshBuilder,
     ): Boolean {
@@ -1594,13 +2065,20 @@ object IsleGrammarEngine {
         val h2 = hash01(x, y, z, 83)
         val hs = s * 0.5f
 
-        // Ground planter curb when y == 0
-        val baseY = if (y == 0) {
+        // The planter and its perennials stay fixed even if the crown turns into a willow.
+        val baseY = if (y == 0) cy + 0.38f * s else cy
+        if (garden != null && y == 0) {
+            val wall = garden.getValue(MaterialBucket.WALL)
+            val rock = garden.getValue(MaterialBucket.ROCK)
             wall.addBox(cx - hs, cy, cz - hs, cx + hs, cy + 0.30f * s, cz + hs, u = 0.86f, topU = 0.68f)
-            rock.addCenteredBox(cx, cy + 0.34f * s, cz, 0.38f * s, 0.06f * s, 0.38f * s, u = 0.14f)
-            cy + 0.38f * s
-        } else {
-            cy
+            if (grid.canal == null) {
+                rock.addCenteredBox(cx, cy + 0.34f * s, cz, 0.38f * s, 0.06f * s, 0.38f * s, u = 0.14f)
+            } else {
+                rock.addFrustum(cx, cy + 0.299f*s, cz, 0.48f*s, 0.48f*s,
+                    cy + 0.39f*s, (0.364f+0.056f*h1)*s, (0.364f+0.056f*h2)*s,
+                    u = 0.14f, capBottom = false, dxTop = (h2-0.5f)*0.086f*s,
+                    dzTop = (h1-0.5f)*0.086f*s, sweepU = true)
+            }
         }
 
         // Check adjacent water for weeping willow rule (keep presence separate from lean vector
@@ -1631,7 +2109,8 @@ object IsleGrammarEngine {
         val isGrove = isAdjacentTo(grid, x, y, z, CellType.TREE)
         val isCliffPine = !isWillow && y >= 2
 
-        val trunkH = (if (isGrove) 0.72f else 0.58f) * s + h1 * 0.14f * s
+        val trunkH = ((if (isGrove) 0.72f else 0.58f) + h1 * 0.14f +
+            (if (grid.canal != null && !isWillow) 0.14f + h2*0.20f else 0f)) * s
         val leanX = if (isWillow && waterLen > 1e-4f) dirX * 0.22f * s else (h1 - 0.5f) * 0.12f * s
         val leanZ = if (isWillow && waterLen > 1e-4f) dirZ * 0.22f * s else (h2 - 0.5f) * 0.12f * s
 
@@ -1649,6 +2128,76 @@ object IsleGrammarEngine {
         val topY = baseY + trunkH
         val topZ = cz + leanZ
 
+        if (grid.canal != null) {
+            val blossom = !isWillow && hash01(x, y, z, 121) > 0.58f
+            val size = (if (isWillow) 0.94f else 0.91f + 0.32f*h2)*s
+            if (garden != null) {
+                val shrubs = garden.getValue(MaterialBucket.FOLIAGE)
+                // Uneven plantings on the bank, with iris blades anchored inside the ground cover.
+                for (j in 0..3) {
+                    val a = h1*6.28f + 1.57f*j + 0.31f*sin(j*4f)
+                    val spread = 0.23f + 0.086f*cos(a*3f)
+                    val shrub = Vec3(cx + cos(a)*spread*s, baseY+0.052f*s, cz + sin(a)*spread*s)
+                    shrubs.addCrown(shrub, (0.23f+0.052f*sin(a))*s, if (j==0) 0.125f else 0.375f, a)
+                    val out = Vec3(cos(a),0f,sin(a))*s
+                    val side = Vec3(sin(a),0f,-cos(a))*s
+                    for (i in -1..1) {
+                        val p = shrub + out*0.09f + side*(0.025f*i)
+                        val tip = p + side*(0.076f*i) + out*0.04f + Vec3(0f,(0.26f-0.071f*abs(i))*s,0f)
+                        shrubs.addTri(p-side*0.025f, p+side*0.025f, tip, u = 0.125f)
+                    }
+                    if (j == 0) shrubs.addCrown(shrub+Vec3(0f,0.13f*s,0f),0.058f*s,0.875f,a,4)
+                }
+            }
+            // Five twisting boughs carry overlapping cloud-like pads. Each lobe
+            // grows out of the main pad, leaving open sky between the branches.
+            for (i in 0..4) {
+                val angle = h2 * 6.28f + i * 2.4f
+                val radius = (0.39f - i * 0.066f) * size
+                val ox = cos(angle) * radius
+                val oz = sin(angle) * radius
+                val crown = topY + (i * 0.123f - 0.10f) * s
+                val fork = topY - 0.35f * s
+                val t = 0.35f*s / trunkH
+                wood.addPrism(topX - leanX*t, fork, topZ - leanZ*t, 0.033f * s, crown, 0.012f * s, sides = 3,
+                    dxTop = ox + leanX*t, dzTop = oz + leanZ*t, u = 0.84f, capBottom = false, capTop = false)
+                val tone = if (blossom) 0.875f else if (i == 4) 0.125f else 0.375f
+                val bud = Vec3(topX + ox, crown, topZ + oz)
+                foliage.addCrown(bud, 0.388f*size, tone, angle, 7)
+                for (j in -1..1) {
+                    val a = angle + j*1.84f
+                    val lift = 0.084f + 0.088f*sin(3.7f*a)
+                    val tip = bud + Vec3(cos(a)*0.218f, lift, sin(a)*0.218f)*size
+                    val shade = if (blossom || lift < 0.09f) tone else 0.125f
+                    val lobe = (0.204f + 0.045f*sin(7.21f*a))*size
+                    foliage.addCrown(tip, lobe, shade, a)
+                    if (j != 0) {
+                        val twig = a + 0.54f*j
+                        val tuft = tip + Vec3(cos(twig), 0.36f, sin(twig))*lobe*0.86f
+                        foliage.addCrown(tuft, lobe*(0.41f+0.12f*cos(a*5f)), shade, twig, 4)
+                    }
+                }
+                if (isWillow && i < 4) for (j in -1..1) {
+                    val a = angle + j*0.67f
+                    val length = min(crown-baseY-0.09f*s, (0.58f + 0.26f*cos(angle*3f+j))*s)
+                    val side = Vec3(sin(a), 0f, -cos(a))
+                    val out = Vec3(cos(a),0f,sin(a))*size
+                    var p = bud + out*0.216f
+                    var w = side*(0.043f*s)
+                    for (k in 1..3) {
+                        val fraction = k/3f
+                        val q = bud + out*(0.267f + 0.12f*sin(fraction*2.6f)) - Vec3(0f,length*fraction,0f)
+                        val end = side*((0.043f-0.012f*k)*s)
+                        foliage.addQuad(p+w, p-w, q-end, q+end, u = 0.37f)
+                        if (k%2 == 0) foliage.addTri(p, q, q + side*(0.070f*s), u = 0.12f)
+                        else foliage.addTri(q, p, q - side*(0.070f*s), u = 0.12f)
+                        p = q
+                        w = end
+                    }
+                }
+            }
+            return isWillow
+        }
         when {
             isWillow -> {
                 // Lush weeping willow: 1.22x fuller multi-lobe top crown + graceful tapering emerald curtain over water

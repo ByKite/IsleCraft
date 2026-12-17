@@ -1,19 +1,25 @@
 package com.bykite.islecraft
 
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bykite.islecraft.spatial.IsleDioramaStage
 import com.bykite.islecraft.ui.CraftGalleryWindow
+import com.bykite.islecraft.ui.GardenPalette
+import com.bykite.islecraft.ui.GardenText
 import com.bykite.islecraft.ui.LayerBuilderWindow
+import com.bykite.islecraft.ui.PanelShape
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.*
-import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.pico.spatial.ui.platform.resize.ContainerResizeType
-import kotlinx.coroutines.delay
 
 internal enum class IsleWindow(
     val id: String,
@@ -52,30 +58,45 @@ internal enum class IsleWindow(
     }
 }
 
+private const val STAGE_DEPTH_DP = 1664
 private const val RESTORED_DIORAMA = "isle_diorama_restored"
 
 @Composable
-private fun WindowContainerScope.DioramaContainerContent(containerId: String) {
-    val win = IsleWindow.DIORAMA
-    win.Track(containerId)
-    PicoTheme {
-        IsleDioramaStage(Modifier.windowConstraints(win.width.dp, win.height.dp, win.width.dp))
+private fun IsleCraftApplication.WhenReady(modifier: Modifier, content: @Composable () -> Unit) {
+    var ready by remember { mutableStateOf(readyForWindow()) }
+    if (ready) {
+        content()
+    } else {
+        // A closed window cancels its own wait. No activity or surface is retained.
+        LaunchedEffect(Unit) {
+            awaitWindow()
+            ready = true
+        }
+        Box(modifier, contentAlignment = Alignment.Center) {
+            GardenText(
+                "浮岛筑境 · 正在准备水乡", color = GardenPalette.amber, size = 20.sp,
+                modifier = Modifier.background(GardenPalette.panelBg, PanelShape).padding(20.dp),
+            )
+        }
     }
 }
 
-fun mainApp(scope: SpatialAppScope) = with(scope) {
+@Composable
+private fun WindowContainerScope.DioramaContainerContent(containerId: String, app: IsleCraftApplication) {
+    val win = IsleWindow.DIORAMA
+    win.Track(containerId)
+    PicoTheme {
+        val size = Modifier.windowConstraints(win.width.dp, win.height.dp, STAGE_DEPTH_DP.dp)
+        app.WhenReady(size) { IsleDioramaStage(size) }
+    }
+}
+
+fun IsleCraftApplication.mainApp(scope: SpatialAppScope) = with(scope) {
     val diorama = IsleWindow.DIORAMA
 
-    // Center launch Volumetric window (inherits Form.Volumetric + 1280x1120x1280 from LaunchActivity metadata)
+    // Center launch Volumetric window (inherits Form.Volumetric + 1280x1120x1664 from LaunchActivity metadata)
     DefaultWindowContainer {
-        val navigator = LocalSpatialNavigator.current
-        DioramaContainerContent(diorama.id)
-        LaunchedEffect(Unit) {
-            delay(360)
-            if (!IsleWindow.BUILDER.mounted) IsleWindow.BUILDER.toggle(navigator)
-            delay(260)
-            if (!IsleWindow.GALLERY.mounted) IsleWindow.GALLERY.toggle(navigator)
-        }
+        DioramaContainerContent(diorama.id, this@mainApp)
     }
 
     // Restorable Volumetric stage container if the user closes & reopens it
@@ -85,7 +106,7 @@ fun mainApp(scope: SpatialAppScope) = with(scope) {
         defaultSize = WindowContainerSize(
             width = diorama.width.dp,
             height = diorama.height.dp,
-            depth = diorama.width.dp,
+            depth = STAGE_DEPTH_DP.dp,
         ),
         resizeType = ContainerResizeType.ContentSize,
         worldScale = WorldScale.Fixed,
@@ -95,7 +116,7 @@ fun mainApp(scope: SpatialAppScope) = with(scope) {
             if (left == null) Placement.none() else Placement.right(left, 18.dp)
         },
     ) {
-        DioramaContainerContent(RESTORED_DIORAMA)
+        DioramaContainerContent(RESTORED_DIORAMA, this@mainApp)
     }
 
     // Left Planar window (10x10x6 layered blueprint builder) & Right Planar window (Presets / Poetic Cards / Export)
@@ -120,10 +141,12 @@ fun mainApp(scope: SpatialAppScope) = with(scope) {
             panel.Track()
             PicoTheme {
                 val boxSize = Modifier.windowConstraints(width = panel.width.dp, height = panel.height.dp)
-                when (panel) {
-                    IsleWindow.BUILDER -> LayerBuilderWindow(boxSize)
-                    IsleWindow.GALLERY -> CraftGalleryWindow(boxSize)
-                    IsleWindow.DIORAMA -> error("Diorama uses Volumetric container")
+                this@mainApp.WhenReady(boxSize) {
+                    when (panel) {
+                        IsleWindow.BUILDER -> LayerBuilderWindow(boxSize)
+                        IsleWindow.GALLERY -> CraftGalleryWindow(boxSize)
+                        IsleWindow.DIORAMA -> error("Diorama uses Volumetric container")
+                    }
                 }
             }
         }

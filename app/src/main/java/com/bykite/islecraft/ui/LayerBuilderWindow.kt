@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bykite.islecraft.IsleCraftStore
+import com.bykite.islecraft.CanalTool
 import com.bykite.islecraft.islecore.*
 import kotlinx.coroutines.delay
 
@@ -164,7 +165,7 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
         }
 
         // Compact "江南四笔" Discovery Strip / Inspiration Spark Bar
-        val activeHint = state.discoveryHint
+        val activeHint = state.discoveryHint.takeIf { grid.canal == null }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -179,7 +180,18 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (activeHint != null) {
+            if (grid.canal != null) {
+                Column(Modifier.weight(1f)) {
+                    GardenText(if (state.route.isEmpty()) "渡船候航" else "航程 ${state.route.size - 1} 格",
+                        color = GardenPalette.amber, size = 13.sp, bold = true)
+                    GardenText(when (state.tool) {
+                        CanalTool.BRIDGE -> "点平桥升高 · 点「桥+」落桥 · 用擦除拆桥"
+                        CanalTool.RIVER -> "沿空地或青石开河 · 不可穿过建筑和桥头"
+                        CanalTool.BUILD -> "选画笔逐格搭建 · 两处渡口保留水面"
+                    }, color = GardenPalette.inkSoft, size = 12.sp)
+                }
+                GardenChip(if (state.soundMuted) "静音" else "五声", compact = true) { IsleCraftStore.toggleMute() }
+            } else if (activeHint != null) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     GardenText(
                         "${activeHint.badgeZh} · ${activeHint.titleZh}",
@@ -251,7 +263,9 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             bold = true,
                         )
                         GardenText(
-                            if (state.firstBridgeGuide.active) {
+                            if (grid.canal != null) {
+                                "中窗选提桥或开河 · 选画笔恢复逐格筑境"
+                            } else if (state.firstBridgeGuide.active) {
                                 state.firstBridgeGuide.promptZh(layer, state.selectedBrush)
                             } else if (layer > 0) {
                                 "浅框=L${layer - 1}支撑位 · 金框=推荐/光框位"
@@ -279,6 +293,16 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                     ) {
                         for (x in 0 until IsleSpec.GRID_W) {
                             val cell = grid.get(x, layer, z)
+                            val point = Moor(x, z)
+                            val canal = grid.canal.takeIf { layer == 0 }
+                            val mark = when {
+                                canal == null -> null
+                                point == canal.start -> "舟"
+                                point == canal.goal -> "渡"
+                                point in canal.bridges -> listOf("平", "弧", "拱")[canal.bridges.getValue(point)]
+                                Waterways.alongX(grid, point) != null -> "桥+"
+                                else -> null
+                            }
                             val below = if (layer > 0) grid.get(x, layer - 1, z) else CellType.EMPTY
                             val hasBelowSupport = layer > 0 && below != CellType.EMPTY
                             val isFocused = cursor != null && cursor.x == x && cursor.y == layer && cursor.z == z
@@ -333,7 +357,7 @@ fun LayerBuilderWindow(modifier: Modifier = Modifier) {
                             ) {
                                 if (cell != CellType.EMPTY) {
                                     GardenText(
-                                        text = cell.shortZh,
+                                        text = mark ?: cell.shortZh,
                                         color = cellTextColor(cell),
                                         size = 13.sp,
                                         bold = true,

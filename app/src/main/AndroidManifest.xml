@@ -30,7 +30,7 @@
                 android:value="2" />
             <meta-data
                 android:name="pico.spatial.windowcontainer.defaultsize"
-                android:value="1280x1120x1280" />
+                android:value="1280x1120x1664" />
             <meta-data
                 android:name="pico.spatial.windowcontainer.resizetype"
                 android:value="2" />

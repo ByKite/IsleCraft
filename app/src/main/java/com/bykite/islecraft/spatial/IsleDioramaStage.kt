@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bykite.islecraft.*
+import com.bykite.islecraft.audio.IsleSoundEngine
 import com.bykite.islecraft.islecore.*
 import com.bykite.islecraft.ui.*
 import com.pico.spatial.core.ecs.*
@@ -32,8 +33,13 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.geometry.Offset3D
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import java.nio.ByteOrder
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.EnumMap
 import java.util.Locale
 import kotlin.math.PI
@@ -72,10 +78,10 @@ private fun toSdkMeshModel(data: BucketMeshData): MeshModel {
 }
 
 /**
- * Zero-GC interleaved RawMesh builder (52-byte stride: POSITION@0, NORMAL@12, TANGENT@24, UV0@40, COLOR@48)
+ * Batched interleaved RawMesh builder (52-byte stride: POSITION@0, NORMAL@12, TANGENT@24, UV0@40, COLOR@48)
  * using UNSIGNED_SHORT indices whenever vertexCount <= 65535.
  */
-private fun buildRawMesh(data: BucketMeshData, bounds: BoundingBox): RawMesh {
+private fun MeshPacking.buildRawMesh(data: BucketMeshData, bounds: BoundingBox): RawMesh {
     val pos = data.safePositions()
     val norm = data.safeNormals()
     val uv = data.safeUvs()
@@ -101,57 +107,14 @@ private fun buildRawMesh(data: BucketMeshData, bounds: BoundingBox): RawMesh {
         val raw = RawMesh.create(desc)
         try {
             val vOk = raw.populateVertexBuffer(0) { buf ->
-                buf.order(ByteOrder.LITTLE_ENDIAN)
-                var p = 0
-                var u = 0
-                for (i in 0 until vCount) {
-                    buf.putFloat(pos[p])
-                    buf.putFloat(pos[p + 1])
-                    buf.putFloat(pos[p + 2])
-                    val nx = norm[p]
-                    val ny = norm[p + 1]
-                    val nz = norm[p + 2]
-                    buf.putFloat(nx)
-                    buf.putFloat(ny)
-                    buf.putFloat(nz)
-                    // Compute orthonormal tangent perpendicular to normal with handedness +1
-                    val tx: Float
-                    val ty: Float
-                    val tz: Float
-                    if (abs(ny) < 0.9f) {
-                        val inv = 1f / kotlin.math.hypot(nz.toDouble(), nx.toDouble()).toFloat().coerceAtLeast(1e-6f)
-                        tx = nz * inv
-                        ty = 0f
-                        tz = -nx * inv
-                    } else {
-                        val inv = 1f / kotlin.math.hypot(ny.toDouble(), nz.toDouble()).toFloat().coerceAtLeast(1e-6f)
-                        tx = 0f
-                        ty = -nz * inv
-                        tz = ny * inv
-                    }
-                    buf.putFloat(tx)
-                    buf.putFloat(ty)
-                    buf.putFloat(tz)
-                    buf.putFloat(1f)
-                    buf.putFloat(uv[u])
-                    buf.putFloat(uv[u + 1])
-                    buf.putInt(-1) // UBYTE4 normalized (255,255,255,255) = opaque white
-                    p += 3
-                    u += 2
-                }
+                vertices(buf, pos, norm, uv)
                 true
             }
             val iOk = raw.populateIndicesBuffer { buf ->
-                buf.order(ByteOrder.LITTLE_ENDIAN)
-                if (useShortIdx) {
-                    for (k in 0 until iCount) buf.putShort(idx[k].toShort())
-                } else {
-                    for (k in 0 until iCount) buf.putInt(idx[k])
-                }
+                indices(buf, idx, useShortIdx)
                 true
             }
             if (!vOk || !iOk) {
-                raw.close()
                 throw IllegalStateException("RawMesh buffer population returned false (vOk=$vOk iOk=$iOk)")
             }
             raw
@@ -172,17 +135,500 @@ private data class PendingSpatialTap(
  * 0-parallax per-layer spatial tap collider + roll-locked turntable inertia.
  * Zero per-voxel entity allocation and zero 20 Hz Compose recomposition.
  */
-private class DioramaSceneHolder {
+private class DioramaSceneHolder(private val scope: CoroutineScope) {
+    private val packing = MeshPacking()
     var root: Entity? = null
     var plaque: Entity? = null
     var layerPlaneEntity: Entity? = null
     var orbitBackdropEntity: Entity? = null
 
+    private val canalResources = mutableListOf<MeshResource>()
+    private lateinit var boatRoot: Entity
+    private lateinit var walkerRoot: Entity
+    private var boat = emptyList<ModelEntity>()
+    var handle: ModelEntity? = null
+    var focus: Moor? = null
+    private var handleShape: ShapeResource? = null
+    private var preview: ModelEntity? = null
+    private var light: ModelEntity? = null
+    private var litGrid: IsleGrid? = null
+    private lateinit var lightMesh: MeshResource
+    private lateinit var previewMesh: MeshResource
+    private var crossing: Crossing? = null
+    private var sailing = 0L
+    private var sailStart = 0L
+    private var underway = false
+    private var shown = false
+    private var walker = emptyList<ModelEntity>()
+    private var street = emptyList<Moor>()
+    private var walkGrid: IsleGrid? = null
+    private var walkStart = 0L
+    private lateinit var wake: ModelEntity
+    private var wakeVisible = false
+    private lateinit var fish: ModelEntity
+    private var pond: Moor? = null
+    private var dive = 0f
+    private lateinit var sheen: ModelEntity
+    private lateinit var sheenMesh: MeshResource
+    private var waterData: BucketMeshData? = null
+    private lateinit var previewInk: UnlitMaterial
+    private lateinit var shade: ModelEntity
+    private lateinit var shadeMesh: MeshResource
+    private lateinit var shadeInk: UnlitMaterial
+    private var haloReady = true
+    private var beaconVisible = false
+
+    private fun createCanal(sceneRoot: Entity, phys: PhysicsMaterialResource, raw: Boolean) {
+        fun group() = Entity().also {
+            it.components.set(TransformComponent())
+            sceneRoot.addChild(it)
+            entities.add(it)
+        }
+        fun part(data: BucketMeshData, ink: UnlitMaterial? = null, parent: Entity = sceneRoot): ModelEntity {
+            val mesh = createMeshResource(data, bounds, "canal_${canalResources.size}", raw)
+            mesh.toGlobal()
+            canalResources.add(mesh)
+            return ModelEntity(mesh, ink ?: bucketMaterials.getValue(data.bucket)).also {
+                entities.add(it)
+                it.components.set(TransformComponent())
+                it.components.get<ModelComponent>()?.isVisible = false
+                parent.addChild(it)
+            }
+        }
+        boatRoot = group()
+        boat = IsleGrammarEngine.boatMeshes().map { part(it, parent = boatRoot) }
+        val lantern = IsleAmbientMeshes.lanternHandle()
+        light = part(lantern)
+        lightMesh = canalResources.last()
+        handle = part(lantern).apply {
+            // Leave clearance above the layer collider while covering the moving lantern.
+            val shape = ShapeResource.createBox(Vector3(0.064f, 0.040f, 0.064f))
+            handleShape = shape
+            components.set(InteractableComponent())
+            components.set(CollisionComponent(collisionShape = listOf(shape), physicsMaterial = phys))
+        }
+        walkerRoot = group()
+        walker = IsleAmbientMeshes.walker().map { part(it, parent = walkerRoot) }
+        for (i in 3..4) {
+            val s = IsleSpec.CELL_SIZE
+            walker[i].components.get<TransformComponent>()?.setPosition(
+                Vector3((i - 3.5f)*0.052f*s, 0.10f*s, 0f))
+        }
+        wake = part(IsleAmbientMeshes.wake(), parent = boatRoot)
+        fish = part(IsleAmbientMeshes.koi())
+        sheen = part(IsleAmbientMeshes.wake())
+        sheenMesh = canalResources.last()
+        shadeInk = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+            toGlobal()
+            setCullingMode(MaterialCullingMode.NONE)
+            setDepthWrite(false)
+            setBaseColor(Color4(0.046f, 0.063f, 0.12f, 1f))
+            setOpacity(0.68f)
+            textures.radialGlowTexture?.let { tex ->
+                setBaseColorTextureParameter(MaterialTextureParameter(tex, textures.clampSampler, 0))
+            }
+        }
+        shade = part(lantern, shadeInk)
+        shadeMesh = canalResources.last()
+        previewInk = UnlitMaterial.create(BlendingMode.OPAQUE).apply {
+            toGlobal()
+            setCullingMode(MaterialCullingMode.NONE)
+        }
+        preview = part(lantern, previewInk)
+        previewMesh = canalResources.last()
+        handle?.components?.get<TransformComponent>()?.setPosition(Vector3(0f, -4f, 0f))
+    }
+
+    private fun tickStreet(state: IsleCraftUiState, now: Long, seconds: Float) {
+        val grid = state.grid.takeIf { shown }
+        val spansChanged = grid !== walkGrid && grid?.canal?.bridges?.keys != walkGrid?.canal?.bridges?.keys
+        if (grid !== walkGrid) {
+            walkGrid = grid
+            // Keep walking across the original span if another bridge is built elsewhere.
+            if (grid == null || Promenade.pose(grid, street, now-walkStart) == null) {
+                walkStart = now
+                street = grid?.let(Promenade::route).orEmpty()
+                for (part in walker) part.components.get<ModelComponent>()?.isVisible = street.isNotEmpty()
+            }
+        }
+        val data = grid?.let { state.renderBuildResult.fixed[MaterialBucket.WATER] }
+        if (data !== waterData) {
+            val ready = grid != null && data != null && !data.isEmpty &&
+                replaceMeshResource(sheenMesh, IsleAmbientMeshes.sheen(grid), state.preferRawMesh)
+            sheen.components.get<ModelComponent>()?.isVisible = ready
+            pond = grid?.let(IsleAmbientMeshes::pond)
+            fish.components.get<ModelComponent>()?.isVisible = pond != null
+        }
+        if (data !== waterData || spansChanged) {
+            val lighting = grid?.let(IsleAmbientMeshes::streetLighting)
+            val shadows = lighting?.first
+            shade.components.get<ModelComponent>()?.isVisible = shadows != null &&
+                !shadows.isEmpty && replaceMeshResource(shadeMesh, shadows, state.preferRawMesh)
+            val halos = lighting?.second ?: IsleAmbientMeshes.buildLanternHaloMesh()
+            haloReady = !halos.isEmpty && replaceMeshResource(requireNotNull(lanternHaloMesh), halos, state.preferRawMesh)
+            lanternHaloEntity?.components?.get<ModelComponent>()?.isVisible = haloReady && state.timeOfDay != TimeOfDay.DAY
+            waterData = data
+        }
+        if (grid == null) return
+        val s = IsleSpec.CELL_SIZE
+        sheen.components.get<TransformComponent>()?.setPosition(Vector3(
+            s*0.065f*sin(seconds*1.7f), 0f, s*0.038f*sin(seconds*2.4f)))
+        val elapsed = now - walkStart
+        val p = Promenade.pose(grid, street, elapsed) ?: return
+        val phase = if (p.walking) sin(elapsed*0.01208f) else 0f
+        val look = if (p.walking) 0f else 12f*sin(elapsed*0.002f)
+        walkerRoot.components.get<TransformComponent>()?.apply {
+            setPosition(Vector3((p.x-4.5f)*s, (p.height+0.009f*abs(phase))*s, (p.z-4.5f)*s))
+            setEulerAngles(EulerAngles(0f, p.yaw + look, phase*1.4f))
+        }
+        for (i in 3..4) walker[i].components.get<TransformComponent>()?.setEulerAngles(
+            EulerAngles(phase*(i-3.5f)*56f, 0f, 0f))
+    }
+
+    private fun tickCanal(state: IsleCraftUiState, seconds: Float, now: Long) {
+        if (lastMeshRevision != state.meshRevision) return
+        val canal = state.grid.canal?.takeUnless { state.timelapseActive }
+        if (shown != (canal != null)) {
+            shown = canal != null
+            for (part in boat) part.components.get<ModelComponent>()?.isVisible = shown
+        }
+        val s = IsleSpec.CELL_SIZE
+        fun position(p: Moor, h: Float) = Vector3((p.x - 4.5f)*s, h*s, (p.z - 4.5f)*s)
+        tickStreet(state, now, seconds)
+        // Once clear, leave the sight line to the next pair of landing steps unobstructed.
+        val target = canal?.bridges?.entries?.firstOrNull { it.value < 2 }?.key
+        val at = target?.takeIf { state.tool == CanalTool.BRIDGE }
+        if (focus != at) {
+            focus = at
+            handle?.components?.get<ModelComponent>()?.isVisible = at != null
+            // Invisible models still receive pointer events, so park the inactive collider offstage.
+            if (at == null) handle?.components?.get<TransformComponent>()?.setPosition(Vector3(0f, -4f, 0f))
+        }
+        if (at != null) {
+            val rise = draft?.handleRise(at) ?: Waterways.rise(canal.bridges.getValue(at))
+            val bob = if (draft == null) 0.044f*sin(seconds*3.4f) else 0f
+            handle?.components?.get<TransformComponent>()?.setPosition(position(at, 0.95f + rise + bob))
+        }
+        if (wakeVisible && canal == null) {
+            wakeVisible = false
+            wake.components.get<ModelComponent>()?.isVisible = false
+        }
+        if (canal == null) {
+            if (litGrid != null) light?.components?.get<ModelComponent>()?.isVisible = false
+            litGrid = null
+            crossing = null
+            underway = false
+            return
+        }
+        val changed = crossing?.path.orEmpty() != state.route
+        if (changed || sailing != state.sailing) {
+            if (changed) {
+                crossing = state.route.takeIf { it.size >= 2 }?.let { Crossing(it, now) }
+                litGrid = null
+                light?.components?.get<ModelComponent>()?.isVisible = false
+            } else {
+                crossing?.reverse(now)
+                litGrid = null
+                light?.components?.get<ModelComponent>()?.isVisible = false
+            }
+            sailing = state.sailing
+            sailStart = now
+            underway = crossing != null
+            if (underway) Log.i(TAG, "event=sail cells=${state.route.size} returning=${crossing?.returning}")
+        }
+        val pose = crossing?.at(now)
+        val x = pose?.x ?: canal.start.x.toFloat()
+        val z = pose?.z ?: canal.start.z.toFloat()
+        pond?.let {
+            val cx = it.x + 0.5f
+            val cz = it.z + 0.5f
+            val passing = underway && (cx-x)*(cx-x) + (cz-z)*(cz-z) < 1.35f
+            dive += ((if (passing) 1f else 0f) - dive) * (if (passing) 0.24f else 0.055f)
+            fish.components.get<TransformComponent>()?.apply {
+                setPosition(Vector3((cx-4.5f)*s, (0.349f+0.009f*sin(seconds*2f)-0.132f*dive)*s, (cz-4.5f)*s))
+                setEulerAngles(EulerAngles(0f, (-seconds*53f+7f*sin(seconds*2.1f)-18f*dive)%360f, 0f))
+            }
+        }
+        val location = Vector3((x - 4.5f)*s, (0.39f + 0.009f*sin(seconds*3f))*s, (z - 4.5f)*s)
+        boatRoot.components.get<TransformComponent>()?.apply {
+            setPosition(location)
+            setEulerAngles(EulerAngles(0f, pose?.yaw ?: 180f, 1.6f*sin(seconds*2.4f)))
+        }
+        val moving = underway && pose?.arrived == false
+        if (wakeVisible != moving) {
+            wakeVisible = moving
+            wake.components.get<ModelComponent>()?.isVisible = moving
+        }
+        if (moving) wake.components.get<TransformComponent>()?.apply {
+            setScaleVector(Vector3(1f + 0.09f*sin(seconds*8f), 1f, 1f + 0.10f*cos(seconds*8f)))
+        }
+        if (pose?.arrived == true && underway) {
+            IsleSoundEngine.play(SoundCue.WATER_DROP)
+            underway = false
+            Log.i(TAG, "event=arrive elapsedMs=${now - sailStart} returning=${crossing?.returning}")
+        }
+        if (pose?.arrived == true && crossing?.returning == false && litGrid !== state.grid) {
+            val panes = IsleGrammarEngine.dockLights(state.grid)
+            light?.components?.get<ModelComponent>()?.isVisible =
+                !panes.isEmpty && replaceMeshResource(lightMesh, panes, state.preferRawMesh)
+            litGrid = state.grid
+            Log.i(TAG, "event=dock_lights windows=${panes.triangleCount / 8}")
+        }
+    }
+
+    var scenePosition: ((Vector3) -> Vector3)? = null
+
+    fun hit(position: Vector3, direct: Boolean, lampOnly: Boolean = false): Moor? {
+        val tx = root?.components?.get<TransformComponent>() ?: return null
+        val scene = scenePosition?.invoke(position) ?: return null
+        val d = Vector3(scene.x - tx.position.x, scene.y - tx.position.y, scene.z - tx.position.z)
+        val inv = tx.quaternion.normalize().conjugate()
+        val p = inv.rotateVector(d)
+        val local = Vec3(p.x, p.y, p.z) * (1f / (STAGE_BASE_SCALE * userScale))
+        if (!local.x.isFinite() || !local.y.isFinite() || !local.z.isFinite()) return null
+        val ray = if (direct) null else inv.rotateVector(Vector3(0f, 0f, -1f)).let { Vec3(it.x, it.y, it.z) }
+        if (lampOnly) {
+            val lamp = handle?.components?.get<TransformComponent>()?.position ?: return null
+            return focus?.takeIf { ray != null && GripIntent.near(local, ray, Vec3(lamp.x, lamp.y, lamp.z)) }
+        }
+        return Waterways.pick(local, ray, IsleCraftStore.uiState.value.selectedLayer)
+    }
+
+    private var origin: IsleCraftUiState? = null
+    private var dragPos = Vector3(0f, 0f, 0f)
+    private var startPos = dragPos
+    private var startScene = dragPos
+    private var pendingGrip: GripIntent? = null
+    private var snappedSpan: GripIntent.Span? = null
+    private var draft: CanalStroke? = null
+    private var preparing: Job? = null
+    private var prepared: PreparedRiver? = null
+    private var previewTarget: IsleGrid? = null
+    private var stagingRevision = -1L
+
+    private fun cancelPreview() {
+        preparing?.cancel()
+        preparing = null
+        prepared = null
+        previewTarget = null
+    }
+
+    fun trimCaches() {
+        cancelPreview()
+        val idle = spareMeshes.values.toList()
+        spareMeshes.clear()
+        Log.i(TAG, "event=trim_spares count=${idle.size}")
+        for ((mesh, _) in idle) {
+            try {
+                if (mesh.valid) mesh.close()
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot release spare mesh", e)
+            }
+        }
+    }
+
+    private fun planRiver(state: IsleCraftUiState, stroke: CanalStroke) {
+        val next = stroke.riverPreview
+        if (next === previewTarget) return
+        cancelPreview()
+        if (next == null || state.cutawayEnabled) return
+        previewTarget = next
+        preparing = scope.launch {
+            delay(stroke.preparationDelayMs())
+            val plan = withContext(Dispatchers.Default) {
+                PreparedRiver.build(state.grid, state.buildResult, next)
+            }
+            if (draft?.riverPreview !== next || lastMeshRevision != state.meshRevision) return@launch
+            prepared = plan
+            stageTerrain(state, plan.result)
+        }
+    }
+
+    suspend fun prepareRiverTool() {
+        // Allocate empty backups once, during the overhead camera move, never on cold start.
+        for ((i, type) in MaterialBucket.entries.withIndex()) {
+            if (spareMeshes.containsKey(i)) continue
+            withFrameNanos { }
+            if (root == null || dragging || IsleCraftStore.uiState.value.tool != CanalTool.RIVER) return
+            if (spareMeshes.containsKey(i)) continue
+            val blank = BucketMeshBuilder(type).build()
+            try {
+                val mesh = createMeshResource(blank, bounds, "isle_bank_$i", lastPreferRawMesh)
+                mesh.toGlobal()
+                spareMeshes[i] = SpareMesh(mesh, blank)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Skipped optional river reserve", e)
+                return
+            }
+        }
+    }
+
+    // Work on detached resources only. Swapping the complete set stays on the scene thread.
+    private suspend fun stageTerrain(state: IsleCraftUiState, result: IsleBuildResult) {
+        if (state.grid.canal == null || state.timelapseActive || state.cutawayEnabled ||
+            uploadedBuckets[MaterialBucket.WATER.ordinal].sameContentAs(result.fixed[MaterialBucket.WATER]) ||
+            state.preferRawMesh != lastPreferRawMesh || !rawMeshSupported) return
+        var count = 0
+        var peak = 0L
+        var total = 0L
+        for (i in result.batches.indices) {
+            if (i in MaterialBucket.entries.size until result.spanStart) continue
+            val data = result.batches[i]
+            val active = uploadedBuckets[i]
+            if (active.sameContentAs(data) || data.isEmpty || active.isEmpty ||
+                maxOf(data.vertexCount, active.vertexCount) > 6000 ||
+                spareMeshes[i]?.data?.sameContentAs(data) == true) continue
+            withFrameNanos { }
+            if (root == null || IsleCraftStore.uiState.value.meshRevision != state.meshRevision) return
+            val start = java.lang.System.nanoTime()
+            val spare = spareMeshes.remove(i)
+            try {
+                val mesh = if (spare == null) {
+                    createMeshResource(data, bounds, "isle_undo_$i", state.preferRawMesh).also { it.toGlobal() }
+                } else {
+                    check(replaceMeshResource(spare.mesh, data, state.preferRawMesh))
+                    spare.mesh
+                }
+                spareMeshes[i] = SpareMesh(mesh, data)
+            } catch (e: Exception) {
+                spare?.mesh?.close()
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Terrain preparation skipped", e)
+                return
+            }
+            val cost = java.lang.System.nanoTime() - start
+            total += cost
+            peak = maxOf(peak, cost)
+            count++
+        }
+        if (count > 0) Log.i(TAG, "event=terrain_stage batches=$count total_us=${total/1000} peak_us=${peak/1000}")
+    }
+
+
+    fun beginDrag(pos: Offset3D, entity: Entity?) {
+        if (dragging) finishDrag(false)
+        if (scaling || !pos.x.isFinite() || !pos.y.isFinite() || !pos.z.isFinite()) return
+        dragging = true
+        val st = IsleCraftStore.uiState.value
+        val canal = st.grid.canal ?: return
+        if (st.tool == CanalTool.BUILD || st.timelapseActive) return
+        dragPos = Vector3(pos.x, pos.y, pos.z)
+        startPos = dragPos
+        startScene = scenePosition?.invoke(dragPos) ?: return
+        val directHandle = entity != null && entity == handle && st.tool == CanalTool.BRIDGE &&
+            focus?.let { it in canal.bridges } == true
+        val at = (if (directHandle) focus else hit(dragPos, entity == layerPlaneEntity)) ?: return
+        if (st.tool == CanalTool.RIVER && !st.grid.inBounds(at.x, 0, at.z)) return
+        origin = st
+        camLerpActive = false
+        yawVelocity = 0f
+        pitchVelocity = 0f
+        if (st.tool == CanalTool.BRIDGE && at !in canal.bridges) {
+            val tx = root?.components?.get<TransformComponent>() ?: return finishDrag(false)
+            val right = tx.quaternion.normalize().conjugate().rotateVector(Vector3(1f, 0f, 0f))
+            pendingGrip = GripIntent(st.grid, at, focus, hit(dragPos, false, lampOnly = true) != null,
+                Vec3(right.x, right.y, right.z))
+        } else {
+            startStroke(st, at, if (directHandle) "handle" else "cell")
+        }
+    }
+
+    private fun startStroke(st: IsleCraftUiState, at: Moor, source: String) {
+        val edit = CanalStroke(st.grid, at, st.tool == CanalTool.RIVER)
+        draft = edit
+        Log.i(TAG, "event=grab tool=${st.tool} at=$at lift=${edit.lifting} y=${startScene.y} source=$source")
+    }
+
+    fun drag(delta: Offset3D, entity: Entity?) {
+        if (!dragging || scaling) return
+        if (!delta.x.isFinite() || !delta.y.isFinite() || !delta.z.isFinite()) return finishDrag(false)
+        val st = origin ?: return applyUserDrag(delta.x, delta.y)
+        val cur = IsleCraftStore.uiState.value
+        if (cur.grid !== st.grid || cur.tool != st.tool || cur.cameraRevision != st.cameraRevision ||
+            cur.selectedLayer != st.selectedLayer || cur.timelapseActive) {
+            finishDrag(false)
+            return
+        }
+        dragPos = Vector3(dragPos.x + delta.x, dragPos.y + delta.y, dragPos.z + delta.z)
+        val scene = if (pendingGrip != null || draft?.lifting == true || snappedSpan != null) {
+            scenePosition?.invoke(dragPos) ?: return finishDrag(false)
+        } else startScene
+        if (!scene.x.isFinite() || !scene.y.isFinite() || !scene.z.isFinite()) return finishDrag(false)
+        val height = (scene.y - startScene.y) / userScale
+        pendingGrip?.let { grip ->
+            val corrected = grip.handle != null && grip.handle == focus &&
+                ((entity != null && entity == handle) || hit(dragPos, false, lampOnly = true) == grip.handle)
+            val dx = (scene.x - startScene.x) / userScale
+            val dz = (scene.z - startScene.z) / userScale
+            when (grip.choose(dx, height, corrected, dz)) {
+                GripIntent.Choice.WAIT -> return
+                GripIntent.Choice.LIFT -> startStroke(st, checkNotNull(grip.handle), if (grip.dockLift) "dock" else "snap")
+                GripIntent.Choice.BANK -> {
+                    val span = grip.span
+                    snappedSpan = span
+                    startStroke(st, span?.from ?: grip.start, if (span == null) "bank" else "bank_snap")
+                }
+                GripIntent.Choice.ORBIT -> {
+                    pendingGrip = null
+                    origin = null
+                    Log.i(TAG, "event=grip_orbit at=${grip.start}")
+                    return applyUserDrag(dragPos.x - startPos.x, dragPos.y - startPos.y)
+                }
+            }
+            pendingGrip = null
+        }
+        val edit = draft ?: return
+        val raw = if (edit.lifting) null else hit(dragPos, false)
+        val span = snappedSpan
+        val at = if (span == null) raw else {
+            val travel = (scene.x - startScene.x) / (userScale * STAGE_BASE_SCALE * IsleSpec.CELL_SIZE)
+            span.landing(raw, travel)
+        }
+        if (!edit.update(at, height)) return
+        if (edit.river) planRiver(st, edit)
+        if (edit.lifting) IsleSoundEngine.play(SoundCue.STONE_TAP)
+        previewInk.setBaseColor(when {
+            edit.blocked -> Color4(1f, 0.085f, 0.04f, 1f)
+            edit.river -> Color4(0.26f, 1f, 0.86f, 1f)
+            else -> Color4(1f, 0.74f, 0.22f, 1f)
+        })
+        val data = edit.preview()
+        preview?.components?.get<ModelComponent>()?.isVisible =
+            data != null && replaceMeshResource(previewMesh, data, st.preferRawMesh)
+    }
+
+    fun finishDrag(commit: Boolean) {
+        val st = origin
+        val current = IsleCraftStore.uiState.value
+        val allowed = commit && dragging && !scaling && st != null && st.tool == current.tool &&
+            st.cameraRevision == current.cameraRevision && st.selectedLayer == current.selectedLayer && !current.timelapseActive
+        val grid = draft?.release(current.grid, allowed)
+        if (!commit) {
+            yawVelocity = 0f
+            pitchVelocity = 0f
+        }
+        if (grid == null && draft?.river == true) Log.i(TAG, "event=river_cancel commit=$commit allowed=$allowed")
+        if (grid != null) {
+            Log.i(TAG, "event=drop tool=${current.tool} bridges=${grid.canal?.bridges}")
+            if (current.tool == CanalTool.RIVER) IsleCraftStore.editCanal(grid, "river", prepared)
+            else if (grid !== current.grid) IsleCraftStore.editCanal(grid, "bridge_drag")
+        }
+        cancelPreview()
+        origin = null
+        pendingGrip = null
+        snappedSpan = null
+        dragging = false
+        draft = null
+        preview?.components?.get<ModelComponent>()?.isVisible = false
+    }
+
     private val entities = mutableListOf<Entity>()
-    private val bucketEntities = EnumMap<MaterialBucket, ModelEntity>(MaterialBucket::class.java)
-    private val bucketMeshes = EnumMap<MaterialBucket, MeshResource>(MaterialBucket::class.java)
+    private val bucketEntities = mutableListOf<ModelEntity>()
+    private val bucketMeshes = mutableListOf<MeshResource>()
     private val bucketMaterials = EnumMap<MaterialBucket, PhysicallyBasedMaterial>(MaterialBucket::class.java)
-    private val uploadedBuckets = EnumMap<MaterialBucket, BucketMeshData>(MaterialBucket::class.java)
+    private data class SpareMesh(val mesh: MeshResource, val data: BucketMeshData)
+    private val spareMeshes = mutableMapOf<Int, SpareMesh>()
+    private val uploadedBuckets = mutableListOf<BucketMeshData>()
     private val textures = IsleProceduralTextures()
 
     // Persistent auxiliary visual entities (pre-allocated once in create(), closed cleanly in disposeAll())
@@ -241,7 +687,8 @@ private class DioramaSceneHolder {
     var rawMeshSupported: Boolean = true
     var lastPreferRawMesh: Boolean = true
     var lastMeshRevision: Long = -1L
-    var uploadRetryCount: Int = 0
+    private var uploadRetryCount = 0
+    private var attemptedRevision = -1L
     var lastThemeRevision: Long = -1L
     var lastCameraRevision: Long = -1L
     var lastLayerSynced: Int = -1
@@ -265,13 +712,20 @@ private class DioramaSceneHolder {
     private var camStartYaw: Float = 0f
     private var camStartPitch: Float = 0f
     private var camStartScale: Float = 1f
+    private var camTargetScale = 1f
+    // Leave room for the rear pavilion finial inside the volumetric window.
+    private fun framing(preset: DioramaCameraPreset) = when (preset) {
+        DioramaCameraPreset.TOP_CANAL -> 0.84f
+        DioramaCameraPreset.HERO_ISO -> if (IsleCraftStore.uiState.value.grid.canal != null) 0.88f else 1f
+        else -> 1f
+    }
     private var camTargetYaw: Float = 0f
     private var camTargetPitch: Float = 0f
 
     private fun createMeshResource(data: BucketMeshData, meshBounds: BoundingBox, name: String, useRaw: Boolean): MeshResource {
         if (useRaw && rawMeshSupported) {
             try {
-                return buildRawMesh(data, meshBounds).use { raw ->
+                return packing.buildRawMesh(data, meshBounds).use { raw ->
                     MeshResource.createWithRawMesh(raw, name)
                 }
             } catch (t: Throwable) {
@@ -285,7 +739,7 @@ private class DioramaSceneHolder {
     private fun replaceMeshResource(meshRes: MeshResource, data: BucketMeshData, useRaw: Boolean): Boolean {
         if (useRaw && rawMeshSupported) {
             try {
-                return buildRawMesh(data, bounds).use { raw ->
+                return packing.buildRawMesh(data, bounds).use { raw ->
                     meshRes.replaceWithRawMesh(raw)
                 }
             } catch (t: Throwable) {
@@ -299,7 +753,7 @@ private class DioramaSceneHolder {
     fun create(state: IsleCraftUiState, addEntity: (Entity) -> Unit) {
         stageYawDeg = state.cameraPreset.yawDeg
         stagePitchDeg = state.cameraPreset.pitchDeg
-        userScale = 1f
+        userScale = framing(state.cameraPreset)
         lastPreferRawMesh = state.preferRawMesh
 
         val sceneRoot = Entity().apply {
@@ -307,7 +761,7 @@ private class DioramaSceneHolder {
                 TransformComponent(
                     Vector3(0f, STAGE_ORIGIN_Y, 0f),
                     EulerAngles(stagePitchDeg, stageYawDeg, 0f),
-                    uniform(STAGE_BASE_SCALE),
+                    uniform(STAGE_BASE_SCALE * userScale),
                 ),
             )
         }
@@ -317,15 +771,8 @@ private class DioramaSceneHolder {
         // Generate active style's 7 procedural 128x64 PBR atlases + 5 alpha-feathered FX textures on startup (other styles lazy-cached)
         textures.initAll(state.style)
 
-        // 1) 7 persistent ModelEntity material buckets (WATER uses translucent alpha blending)
+        // Seven shared materials across the terrain, skyline and editable bridge spans.
         for (bucket in MaterialBucket.entries) {
-            val data = state.renderBuildResult.bucket(bucket)
-            val meshRes = createMeshResource(data, bounds, "isle_bucket_${bucket.id}", state.preferRawMesh).also {
-                bucketMeshes[bucket] = it
-            }
-            meshRes.toGlobal()
-            uploadedBuckets[bucket] = data
-
             val isWater = bucket == MaterialBucket.WATER
             val mat = PhysicallyBasedMaterial.create(
                 if (isWater) BlendingMode.TRANSPARENT else BlendingMode.OPAQUE,
@@ -337,13 +784,32 @@ private class DioramaSceneHolder {
                 mat.setDepthWrite(false)
             }
 
-            val modelEntity = ModelEntity(meshRes, mat).also {
+        }
+        for ((index, data) in state.renderBuildResult.batches.withIndex()) {
+            val meshRes = createMeshResource(data, bounds, "isle_bucket_$index", state.preferRawMesh)
+            bucketMeshes.add(meshRes)
+            meshRes.toGlobal()
+            uploadedBuckets.add(data)
+            val modelEntity = ModelEntity(meshRes, bucketMaterials.getValue(data.bucket)).also {
                 entities.add(it)
-                bucketEntities[bucket] = it
+                bucketEntities.add(it)
             }
             modelEntity.components.set(TransformComponent())
+            if (data.bucket != MaterialBucket.GLOW) {
+                modelEntity.components.set(DynamicShadowComponent(data.bucket != MaterialBucket.WATER, true, false))
+            }
             modelEntity.components.get<ModelComponent>()?.isVisible = !data.isEmpty
             sceneRoot.addChild(modelEntity)
+        }
+        if (!state.cutawayEnabled && !state.timelapseActive) {
+            val raised = IsleGrammarEngine.firstLift(state.grid)
+            for ((i, type) in IsleBuildResult.spanMaterials.withIndex()) {
+                val data = raised[type] ?: continue
+                val index = state.renderBuildResult.spanStart + i
+                val mesh = createMeshResource(data, bounds, "isle_span_$index", state.preferRawMesh)
+                mesh.toGlobal()
+                spareMeshes[index] = SpareMesh(mesh, data)
+            }
         }
         lastMeshRevision = state.meshRevision
         uploadRetryCount = 0
@@ -522,7 +988,7 @@ private class DioramaSceneHolder {
         }
         val key = Entity().also { keyLight = it; entities.add(it) }.apply {
             components.set(TransformComponent(Vector3(0.75f, 0.95f, 0.85f), EulerAngles(-44f, 36f, 0f), uniform(1f)))
-            components.set(DirectionalLightComponent(Color4(1f, 0.97f, 0.90f, 1f), 2.45f, false))
+            components.set(DirectionalLightComponent(Color4(1f, 0.97f, 0.90f, 1f), 2.45f, true))
         }
         val fill = Entity().also { fillLight = it; entities.add(it) }.apply {
             components.set(TransformComponent(Vector3(-0.85f, 0.65f, 0.72f), EulerAngles(-24f, -48f, 0f), uniform(1f)))
@@ -544,6 +1010,7 @@ private class DioramaSceneHolder {
 
         // 0-Parallax Active Construction Layer Collider (child of sceneRoot) + Rear Orbit Backdrop
         val phys = PhysicsMaterialResource().also { physicsMaterial = it }
+        createCanal(sceneRoot, phys, state.preferRawMesh)
         val layerShape = ShapeResource.createBox(Vector3(0.68f, 0.014f, 0.68f)).also { layerBoxShape = it }
         val layerPlane = Entity().also {
             layerPlaneEntity = it
@@ -599,44 +1066,104 @@ private class DioramaSceneHolder {
         }
     }
 
-    fun syncMeshIfNeeded(state: IsleCraftUiState) {
+    suspend fun publishMesh(state: IsleCraftUiState) {
+        if (lastMeshRevision == state.meshRevision || root == null) return
+        stagingRevision = state.meshRevision
+        try {
+            stageTerrain(state, state.renderBuildResult)
+            if (root != null && IsleCraftStore.uiState.value.meshRevision == state.meshRevision) {
+                syncMeshIfNeeded(state)
+            }
+        } finally {
+            stagingRevision = -1L
+        }
+    }
+
+    private fun syncMeshIfNeeded(state: IsleCraftUiState) {
         val modeChanged = lastPreferRawMesh != state.preferRawMesh
         if (lastMeshRevision == state.meshRevision && !modeChanged) return
-        if (lastMeshRevision != state.meshRevision) {
+        if (attemptedRevision != state.meshRevision) {
+            attemptedRevision = state.meshRevision
             uploadRetryCount = 0
         }
+        try {
+            uploadMeshes(state, modeChanged)
+        } catch (e: Exception) {
+            Log.e(TAG, "Cannot update mesh revision ${state.meshRevision}", e)
+            retryUpload(state)
+        }
+    }
+
+    private fun retryUpload(state: IsleCraftUiState) {
+        if (++uploadRetryCount >= MAX_UPLOAD_RETRIES) {
+            Log.e(TAG, "Aborting retry for rev=${state.meshRevision} after $uploadRetryCount failures")
+            lastMeshRevision = state.meshRevision
+            lastPreferRawMesh = state.preferRawMesh
+        }
+    }
+
+    private fun uploadMeshes(state: IsleCraftUiState, modeChanged: Boolean) {
         val useRaw = state.preferRawMesh && rawMeshSupported
         val uploadStartNs = java.lang.System.nanoTime()
         var allUploaded = true
-        var dirtyCount = 0
+        val dirty = mutableSetOf<MaterialBucket>()
+        var sentVertices = 0
+        var reused = 0
+        for ((index, data) in state.renderBuildResult.batches.withIndex()) {
+            val bucket = data.bucket
+            val meshRes = bucketMeshes[index]
+            val entity = bucketEntities[index]
+            val prevUploaded = uploadedBuckets[index]
 
-        for (bucket in MaterialBucket.entries) {
-            val data = state.renderBuildResult.bucket(bucket)
-            val meshRes = bucketMeshes[bucket] ?: continue
-            val entity = bucketEntities[bucket] ?: continue
-            val prevUploaded = uploadedBuckets[bucket]
-
-            if (!modeChanged && prevUploaded != null && prevUploaded.sameContentAs(data)) {
-                entity.components.get<ModelComponent>()?.isVisible = !data.isEmpty
-                continue
+            if (!modeChanged && prevUploaded.sameContentAs(data)) continue
+            dirty.add(bucket)
+            // Bound terrain undo storage to one previous small mesh per ground material.
+            val terrain = index < MaterialBucket.entries.size && state.grid.canal != null &&
+                !state.timelapseActive && !state.cutawayEnabled && maxOf(data.vertexCount, prevUploaded.vertexCount) <= 6000
+            val spare = spareMeshes[index]
+            val uploaded = if ((terrain || index >= state.renderBuildResult.spanStart) && !modeChanged &&
+                !data.isEmpty && !prevUploaded.isEmpty) {
+                val match = spare?.data?.sameContentAs(data) == true
+                val nextMesh = when {
+                    spare == null -> createMeshResource(data, bounds, "isle_span_$index", useRaw).also { it.toGlobal() }
+                    match -> spare.mesh
+                    replaceMeshResource(spare.mesh, data, useRaw) -> spare.mesh
+                    else -> null
+                }
+                if (nextMesh != null) {
+                    try {
+                        requireNotNull(entity.components.get<ModelComponent>()).mesh = nextMesh
+                    } catch (e: Exception) {
+                        spareMeshes.remove(index)
+                        nextMesh.close()
+                        throw e
+                    }
+                    spareMeshes[index] = SpareMesh(meshRes, prevUploaded)
+                    bucketMeshes[index] = nextMesh
+                    if (match) reused++ else sentVertices += data.vertexCount
+                }
+                nextMesh != null
+            } else {
+                if (modeChanged) spareMeshes.remove(index)?.mesh?.close()
+                sentVertices += data.vertexCount
+                replaceMeshResource(meshRes, data, useRaw)
             }
-
-            dirtyCount++
-            val uploaded = replaceMeshResource(meshRes, data, useRaw)
             if (uploaded) {
-                uploadedBuckets[bucket] = data
+                uploadedBuckets[index] = data
+                if (prevUploaded.isEmpty != data.isEmpty) {
+                    entity.components.get<ModelComponent>()?.isVisible = !data.isEmpty
+                }
             } else {
                 allUploaded = false
                 Log.e(TAG, "Mesh upload returned false for bucket=${bucket.id} mode=${if (useRaw) "raw_mesh" else "mesh_model"}")
             }
-            entity.components.get<ModelComponent>()?.isVisible = !data.isEmpty
         }
 
         val uploadEndNs = java.lang.System.nanoTime()
         val sdkUploadMs = (uploadEndNs - uploadStartNs) / 1_000_000.0
         val kotlinRebuildMs = state.renderBuildResult.metrics.buildTimeMs
         val e2eUpdateMs = if (state.meshQueuedNanoTime > 0L) {
-            ((uploadEndNs - state.meshQueuedNanoTime) / 1_000_000.0).coerceAtLeast(kotlinRebuildMs + sdkUploadMs)
+            ((uploadEndNs - state.meshQueuedNanoTime) / 1_000_000.0).coerceAtLeast(sdkUploadMs)
         } else {
             kotlinRebuildMs + sdkUploadMs
         }
@@ -647,35 +1174,30 @@ private class DioramaSceneHolder {
             lastPreferRawMesh = state.preferRawMesh
             uploadRetryCount = 0
         } else {
-            uploadRetryCount++
-            if (uploadRetryCount >= MAX_UPLOAD_RETRIES) {
-                Log.e(TAG, "Aborting retry for rev=${state.meshRevision} after $uploadRetryCount failures")
-                lastMeshRevision = state.meshRevision
-                lastPreferRawMesh = state.preferRawMesh
-            }
+            retryUpload(state)
         }
 
         Log.i(
             TAG,
             String.format(
                 Locale.US,
-                "event=mesh_sync rev=%d uploader=%s dirty=%d/7 tris=%d kotlin_rebuild_ms=%.3f sdk_upload_ms=%.3f e2e_update_ms=%.3f cutaway=%b timelapse=%b",
+                "event=mesh_sync rev=%d uploader=%s dirty=%d/7 sent_vertices=%d tris=%d kotlin_rebuild_ms=%.3f sdk_upload_ms=%.3f e2e_update_ms=%.3f cutaway=%b timelapse=%b reused=%d",
                 state.meshRevision,
                 uploaderLabel,
-                dirtyCount,
+                dirty.size, sentVertices,
                 state.renderBuildResult.metrics.totalTriangles,
                 kotlinRebuildMs,
                 sdkUploadMs,
                 e2eUpdateMs,
                 state.cutawayEnabled,
-                state.timelapseActive,
+                state.timelapseActive, reused,
             ),
         )
         IsleCraftStore.recordMeshUploadTelemetry(
             kotlinRebuildMs = kotlinRebuildMs,
             sdkUploadMs = sdkUploadMs,
             e2eUpdateMs = e2eUpdateMs,
-            dirtyBuckets = dirtyCount,
+            dirtyBuckets = dirty.size,
             uploaderMode = uploaderLabel,
         )
     }
@@ -694,18 +1216,19 @@ private class DioramaSceneHolder {
         camStartScale = userScale
         camTargetYaw = preset.yawDeg
         camTargetPitch = preset.pitchDeg
+        camTargetScale = framing(preset)
         yawVelocity = 0f
         pitchVelocity = 0f
     }
 
     fun applyUserDrag(dx: Float, dy: Float) {
         camLerpActive = false
-        val dYaw = (dx * 145f).coerceIn(-16f, 16f)
-        val dPitch = (-dy * 125f).coerceIn(-12f, 12f)
+        val dYaw = (dx * 132f).coerceIn(-16f, 16f)
+        val dPitch = (-dy * 106f).coerceIn(-12f, 12f)
         stageYawDeg = (stageYawDeg + dYaw) % 360f
         stagePitchDeg = (stagePitchDeg + dPitch).coerceIn(-55f, 75f)
-        yawVelocity = yawVelocity * 0.45f + dYaw * 0.55f
-        pitchVelocity = pitchVelocity * 0.45f + dPitch * 0.55f
+        yawVelocity = yawVelocity * 0.56f + dYaw * 0.24f
+        pitchVelocity = pitchVelocity * 0.56f + dPitch * 0.20f
         applyRootTransform()
     }
 
@@ -716,7 +1239,7 @@ private class DioramaSceneHolder {
     }
 
     fun needsFastTick(state: IsleCraftUiState): Boolean =
-        camLerpActive || dragging || scaling || impactActive || state.autoRotate ||
+        underway || camLerpActive || dragging || scaling || impactActive || state.autoRotate ||
             abs(yawVelocity) > 0.04f || abs(pitchVelocity) > 0.04f
     private fun applyRootTransform() {
         root?.components?.get<TransformComponent>()?.apply {
@@ -749,6 +1272,7 @@ private class DioramaSceneHolder {
      * Pure Main-thread ECS animation tick (~30 Hz) — zero Compose state mutation or recomposition.
      */
     fun tickFrame(state: IsleCraftUiState, animSec: Float, nowMs: Long, cursorVisible: Boolean) {
+        if (stagingRevision != state.meshRevision) syncMeshIfNeeded(state)
         var rootDirty = false
 
         // 1) Smooth 280 ms camera preset interpolation
@@ -757,12 +1281,12 @@ private class DioramaSceneHolder {
             val ease = 1f - (1f - rawT) * (1f - rawT) * (1f - rawT) // cubic ease-out
             stageYawDeg = camStartYaw + normalizeAngleDelta(camTargetYaw, camStartYaw) * ease
             stagePitchDeg = camStartPitch + (camTargetPitch - camStartPitch) * ease
-            userScale = camStartScale + (1f - camStartScale) * ease
+            userScale = camStartScale + (camTargetScale - camStartScale) * ease
             rootDirty = true
             if (rawT >= 1f) {
                 stageYawDeg = camTargetYaw
                 stagePitchDeg = camTargetPitch
-                userScale = 1f
+                userScale = camTargetScale
                 camLerpActive = false
             }
         } else if (!dragging && !scaling) {
@@ -784,6 +1308,7 @@ private class DioramaSceneHolder {
             }
         }
         if (rootDirty) applyRootTransform()
+        tickCanal(state, animSec, nowMs)
 
         // 4) Soft feathered mist ribbons gently orbiting below the cliff spire
         mistRibbonEntity?.components?.get<TransformComponent>()?.apply {
@@ -803,7 +1328,6 @@ private class DioramaSceneHolder {
 
         // 6) Night-exclusive Kongming sky lanterns: smooth continuous float + spiral (NO modulo jump!)
         val isNight = state.timeOfDay == TimeOfDay.NIGHT
-        skyLanternsEntity?.components?.get<ModelComponent>()?.isVisible = isNight
         if (isNight) {
             val floatY = 0.035f + 0.032f * sin(animSec * 0.55f)
             val swayX = 0.010f * sin(animSec * 0.82f)
@@ -815,7 +1339,7 @@ private class DioramaSceneHolder {
             }
             val breath = 0.90f + 0.14f * sin(animSec * 1.85f)
             villageGlowLight?.components?.get<PointLightComponent>()?.intensity = baseVillageGlowIntensity * breath
-            lanternHaloMat?.setOpacity(0.42f + 0.12f * sin(animSec * 1.85f))
+            lanternHaloMat?.setOpacity(0.58f + 0.07f * sin(animSec * 1.85f))
         }
 
         // 7) 320 ms Lotus Impact Ripple expansion + smooth fade-out
@@ -843,6 +1367,8 @@ private class DioramaSceneHolder {
                 (cursor?.isHintBeacon == true)
             )
         val showBeacon = cursor != null && (cursorVisible || hintBeaconActive || cursor.isHover)
+        if (!showBeacon && !beaconVisible) return
+        beaconVisible = showBeacon
         val beaconModel = cursorBeaconEntity?.components?.get<ModelComponent>()
         val spireModel = cursorSpireEntity?.components?.get<ModelComponent>()
 
@@ -948,15 +1474,15 @@ private class DioramaSceneHolder {
         // Lantern halo & sky lanterns visibility
         val isNight = timeOfDay == TimeOfDay.NIGHT
         skyLanternsEntity?.components?.get<ModelComponent>()?.isVisible = isNight
-        lanternHaloEntity?.components?.get<ModelComponent>()?.isVisible = (timeOfDay != TimeOfDay.DAY)
-        lanternHaloMat?.setOpacity(if (isNight) 0.48f else 0.24f)
+        lanternHaloEntity?.components?.get<ModelComponent>()?.isVisible = haloReady && timeOfDay != TimeOfDay.DAY
+        lanternHaloMat?.setOpacity(if (isNight) 0.58f else 0.38f)
 
         // Studio 4-Light + Environment Lighting
         val l = resolved.lights
         baseVillageGlowIntensity = l.villageGlowIntensity
         envLightEntity?.components?.set(EnvironmentLightingSettingsComponent(l.envLightScale))
         keyLight?.components?.get<TransformComponent>()?.setEulerAngles(EulerAngles(l.keyPitchDeg, l.keyYawDeg, 0f))
-        keyLight?.components?.set(DirectionalLightComponent(l.keyColor.toColor4(1f), l.keyIntensity, false))
+        keyLight?.components?.set(DirectionalLightComponent(l.keyColor.toColor4(1f), l.keyIntensity, true))
         fillLight?.components?.set(DirectionalLightComponent(l.fillColor.toColor4(1f), l.fillIntensity, false))
         rimLight?.components?.set(PointLightComponent(l.rimColor.toColor4(1f), l.rimIntensity, 2.8f))
         villageGlowLight?.components?.set(
@@ -965,6 +1491,7 @@ private class DioramaSceneHolder {
     }
 
     fun disposeAll() {
+        cancelPreview()
         fun safe(block: () -> Unit) {
             try {
                 block()
@@ -1002,8 +1529,35 @@ private class DioramaSceneHolder {
         rimLight = null
         villageGlowLight = null
 
-        for (m in bucketMeshes.values) safe { if (m.valid) m.close() }
+        scenePosition = null
+        handle = null
+        focus = null
+        shown = false
+        crossing = null
+        underway = false
+        litGrid = null
+        boat = emptyList()
+        light = null
+        preview = null
+        safe { handleShape?.takeIf { it.valid }?.close() }
+        handleShape = null
+        for (m in canalResources) safe { if (m.valid) m.close() }
+        canalResources.clear()
+        safe { if (::shadeInk.isInitialized && shadeInk.valid) shadeInk.close() }
+        haloReady = true
+        beaconVisible = false
+        safe { if (::previewInk.isInitialized && previewInk.valid) previewInk.close() }
+        walker = emptyList()
+        street = emptyList()
+        walkGrid = null
+        waterData = null
+        pond = null
+        dive = 0f
+        wakeVisible = false
+        for (m in bucketMeshes) safe { if (m.valid) m.close() }
         bucketMeshes.clear()
+        for ((mesh, _) in spareMeshes.values) safe { if (mesh.valid) mesh.close() }
+        spareMeshes.clear()
         for (mat in bucketMaterials.values) safe { if (mat.valid) mat.close() }
         bucketMaterials.clear()
         textures.disposeAll()
@@ -1037,7 +1591,8 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
     val state by IsleCraftStore.uiState.collectAsState()
     val context = LocalContext.current
     val navigator = LocalSpatialNavigator.current
-    val holder = remember { DioramaSceneHolder() }
+    val scope = rememberCoroutineScope()
+    val holder = remember(scope) { DioramaSceneHolder(scope) }
 
     var sceneReadyKey by remember { mutableIntStateOf(0) }
     var lastGestureEndMs by remember { mutableLongStateOf(0L) }
@@ -1045,6 +1600,16 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
     var toastVisible by remember { mutableStateOf(false) }
     var cursorVisible by remember { mutableStateOf(false) }
     var zenInitialized by remember { mutableStateOf(false) }
+
+    val bothSideClosed = !IsleWindow.BUILDER.mounted && !IsleWindow.GALLERY.mounted
+    fun togglePanels() {
+        if (bothSideClosed && !IsleCraftStore.uiState.value.zenMode) {
+            IsleWindow.BUILDER.toggle(navigator)
+            IsleWindow.GALLERY.toggle(navigator)
+        } else {
+            IsleCraftStore.toggleZenMode(!bothSideClosed)
+        }
+    }
 
     LaunchedEffect(state.zenMode) {
         if (!zenInitialized) {
@@ -1084,6 +1649,17 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
         }
     }
 
+    LaunchedEffect(holder, state.tool) {
+        if (state.tool == CanalTool.RIVER) holder.prepareRiverTool()
+    }
+
+    // Submit edits on Main as soon as the store publishes them, independent of panel layout.
+    LaunchedEffect(holder) {
+        IsleCraftStore.uiState.collect { state ->
+            holder.publishMesh(state)
+        }
+    }
+
     // Zero-recomposition adaptive ECS animation, inertia & camera lerp driver on Main thread
     // (30 Hz during camera lerp/inertia/rotate/ripple; 15 Hz calm ambient drift to cut idle IPC overhead)
     LaunchedEffect(holder) {
@@ -1105,8 +1681,11 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
     }
 
     DisposableEffect(holder) {
+        val trim = holder::trimCaches
+        IsleCraftStore.renderCacheTrimmers.add(trim)
         onDispose {
-            Log.i(TAG, "IsleDioramaStage disposing V1.1 7-bucket + living VFX ECS scene")
+            IsleCraftStore.renderCacheTrimmers.remove(trim)
+            Log.i(TAG, "IsleDioramaStage disposing V2.0 7-bucket + living VFX ECS scene")
             IsleCraftStore.stopTimelapseIfRunning()
             holder.disposeAll()
         }
@@ -1118,10 +1697,9 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
         val bg = holder.orbitBackdropEntity
         val rt = holder.root
         if (lp == null && bg == null && rt == null) null
-        else TargetEntity.any { e -> e == lp || e == bg || e == rt }
+        else TargetEntity.any { e -> e == lp || e == bg || e == rt || e == holder.handle }
     }
 
-    val bothSideClosed = !IsleWindow.BUILDER.mounted && !IsleWindow.GALLERY.mounted
 
     Box(modifier) {
         SpatialView(
@@ -1130,15 +1708,22 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                     detectSpatialDragGesture(
                         targetedToEntity = interactiveTarget,
                         context = context,
+                        onDragStart = { pos, value ->
+                            pendingTap = null
+                            holder.beginDrag(pos, value.targetEntity)
+                        },
+                        onDragCancel = {
+                            holder.finishDrag(false)
+                            lastGestureEndMs = SystemClock.uptimeMillis()
+                        },
                         onDragEnd = {
-                            holder.dragging = false
+                            holder.finishDrag(true)
                             lastGestureEndMs = SystemClock.uptimeMillis()
                         },
                         onDrag = {
                             if (!holder.scaling) {
-                                holder.dragging = true
                                 pendingTap = null
-                                holder.applyUserDrag(it.dragAmount.x, it.dragAmount.y)
+                                holder.drag(it.dragAmount, it.targetEntity)
                             }
                         },
                     )
@@ -1149,15 +1734,21 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                         context = context,
                         onScaleStart = {
                             holder.scaling = true
-                            holder.dragging = false
+                            holder.finishDrag(false)
                             pendingTap = null
                         },
                         onScaleEnd = {
                             holder.scaling = false
                             lastGestureEndMs = SystemClock.uptimeMillis()
                         },
+                        onScaleCancel = {
+                            holder.scaling = false
+                            lastGestureEndMs = SystemClock.uptimeMillis()
+                        },
                         onScale = {
-                            holder.applyUserScale(it.scaleValue)
+                            if (holder.scaling && it.scaleValue.isFinite() && it.scaleValue > 0f) {
+                                holder.applyUserScale(it.scaleValue)
+                            }
                         },
                     )
                 }
@@ -1177,14 +1768,14 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                     sceneReadyKey++
                     holder.plaque = attachments.entity(PLAQUE_ATTACHMENT)?.apply {
                         components.get<TransformComponent>()?.apply {
-                            setPosition(Vector3(0f, 0.382f, 0.34f))
+                            setPosition(Vector3(0f, 0.423f, 0.34f))
                             setScaleVector(uniform(1.12f))
                         }
                         content.addEntity(this)
                     }
                     Log.i(
                         TAG,
-                        "Diorama V1.1 initialized: buckets=7 vfx=9 lights=4+env rawMesh=${holder.rawMeshSupported} verts=${state.renderBuildResult.metrics.totalVertices} tris=${state.renderBuildResult.metrics.totalTriangles}",
+                        "Diorama V2.0.1 initialized: buckets=7 vfx=9 lights=4+env rawMesh=${holder.rawMeshSupported} verts=${state.renderBuildResult.metrics.totalVertices} tris=${state.renderBuildResult.metrics.totalTriangles}",
                     )
                 } catch (e: Exception) {
                     Log.e(TAG, "FATAL initializing IsleDioramaStage", e)
@@ -1193,8 +1784,7 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
             },
             update = { content, _ ->
                 try {
-                    val tx = holder.root?.components?.get(TransformComponent::class.java) ?: return@SpatialView
-                    holder.syncMeshIfNeeded(state)
+                    if (holder.root == null) return@SpatialView
                     holder.syncThemeIfNeeded(state)
                     holder.triggerImpactRippleIfNeeded(state)
                     holder.syncLayerPlaneIfNeeded(
@@ -1208,56 +1798,17 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                         holder.startCameraLerp(state.cameraPreset)
                     }
 
+                    holder.scenePosition = { position ->
+                        content.convertPosition(position, ViewCoordinateSpace.Global, content.localSpatialCoordinateSpace)
+                    }
                     val tap = pendingTap
                     if (tap != null) {
                         pendingTap = null
-                        val hitScene = content.convertPosition(
-                            Vector3(tap.position.x, tap.position.y, tap.position.z),
-                            ViewCoordinateSpace.Global,
-                            content.localSpatialCoordinateSpace,
-                        )
-                        val delta = Vector3(
-                            hitScene.x - tx.position.x,
-                            hitScene.y - tx.position.y,
-                            hitScene.z - tx.position.z,
-                        )
-                        val invRot = tx.quaternion.normalize().conjugate()
-                        val unrot = invRot.rotateVector(delta)
-                        val totalScale = (STAGE_BASE_SCALE * holder.userScale).coerceAtLeast(0.1f)
-                        val invScale = 1f / totalScale
-                        val hitLocalX = unrot.x * invScale
-                        val hitLocalY = unrot.y * invScale
-                        val hitLocalZ = unrot.z * invScale
-
-                        // Direct 0-parallax hit on the active horizontal layer plane collider!
-                        val hitLayerPlane = (tap.hitEntity == holder.layerPlaneEntity)
-                        val finalX: Float
-                        val finalZ: Float
-                        if (hitLayerPlane) {
-                            finalX = hitLocalX
-                            finalZ = hitLocalZ
-                        } else {
-                            // Backdrop hit fallback: project along view ray onto active layer plane
-                            val viewDirLocal = invRot.rotateVector(Vector3(0f, 0f, -1f))
-                            val targetLocalY = (state.selectedLayer + 0.5f) * IsleSpec.CELL_SIZE
-                            if (abs(viewDirLocal.y) > 0.16f) {
-                                val t = (targetLocalY - hitLocalY) / viewDirLocal.y
-                                if (abs(t) <= 0.85f) {
-                                    finalX = hitLocalX + viewDirLocal.x * t
-                                    finalZ = hitLocalZ + viewDirLocal.z * t
-                                } else {
-                                    finalX = hitLocalX
-                                    finalZ = hitLocalZ
-                                }
-                            } else {
-                                finalX = hitLocalX
-                                finalZ = hitLocalZ
-                            }
-                        }
-
-                        val rawGx = (finalX / IsleSpec.CELL_SIZE + 4.5f).roundToInt()
-                        val rawGz = (finalZ / IsleSpec.CELL_SIZE + 4.5f).roundToInt()
-                        if (state.centerTapMode == CenterTapMode.CYCLE_TIME) {
+                        val hitLayerPlane = tap.hitEntity == holder.layerPlaneEntity
+                        val p = tap.position
+                        val (rawGx, rawGz) = (if (tap.hitEntity == holder.handle) holder.focus else
+                            holder.hit(Vector3(p.x, p.y, p.z), hitLayerPlane)) ?: return@SpatialView
+                        if (state.grid.canal == null && state.centerTapMode == CenterTapMode.CYCLE_TIME) {
                             val cx = rawGx.coerceIn(0, IsleSpec.GRID_W - 1)
                             val cz = rawGz.coerceIn(0, IsleSpec.GRID_D - 1)
                             Log.i(TAG, "event=spatial_tap mode=cycle_time directPlane=$hitLayerPlane cell=($cx,${state.selectedLayer},$cz)")
@@ -1280,7 +1831,6 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
             },
         )
 
-        // Sleek V1.1 Single-Row 8-Button Center Toolbar (plus contextual L0-L5 stepper ONLY when Cutaway is active)
         Toolbar(
             contentConfiguration = ToolbarDefaults.contentConfiguration(
                 enableMaterial = false,
@@ -1293,6 +1843,23 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (state.grid.canal != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (tool in CanalTool.entries) {
+                            GardenChip(tool.title, active = state.tool == tool) {
+                                IsleCraftStore.chooseTool(tool)
+                                if (tool == CanalTool.BUILD && bothSideClosed) togglePanels()
+                            }
+                        }
+                        GardenChip("折返", enabled = state.route.isNotEmpty(), active = state.route.isNotEmpty(),
+                            accent = GardenPalette.amber, accentFill = GardenPalette.amberDeep) { IsleCraftStore.sailAgain() }
+                        GardenChip("撤销", enabled = state.canUndo) { IsleCraftStore.undo() }
+                        GardenChip(state.timeOfDay.titleZh) { IsleCraftStore.cycleTimeOfDay() }
+                        GardenChip("视角") { IsleCraftStore.cycleCameraPreset() }
+                        GardenChip(if (bothSideClosed) "图纸" else "收起") { togglePanels() }
+                    }
+                    return@Column
+                }
                 if (state.cutawayEnabled) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1368,7 +1935,7 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
                         accent = GardenPalette.jade,
                         accentFill = GardenPalette.jadeDeep,
                     ) {
-                        IsleCraftStore.toggleZenMode(!bothSideClosed)
+                        togglePanels()
                     }
                 }
             }
@@ -1378,6 +1945,24 @@ fun WindowContainerScope.IsleDioramaStage(modifier: Modifier = Modifier) {
 
 @Composable
 private fun DioramaTopPlaque(state: IsleCraftUiState, showToast: Boolean) {
+    if (state.grid.canal != null) {
+        val hint = when {
+            state.tool == CanalTool.BUILD -> "第${state.selectedLayer + 1}层 · ${state.selectedBrush.titleZh}   轻点落笔"
+            state.lastActionNote.startsWith("请保留") || state.lastActionNote.startsWith("桥位") -> state.lastActionNote
+            state.tool == CanalTool.RIVER && state.route.isNotEmpty() -> "水路已通 · 继续划河，或让船折返"
+            state.tool == CanalTool.RIVER -> "沿青石划出水路，松手开河"
+            state.route.isEmpty() && state.grid.canal.bridges.values.none { it < 2 } -> "水路中断 · 沿岸开河，接通两处渡口"
+            state.route.isEmpty() && state.grid.canal?.let { canal ->
+                val low = canal.bridges.entries.singleOrNull { it.value < 2 }?.key
+                low != null && GripIntent.canLiftFromDock(state.grid, canal.start, low)
+            } == true -> "看向金灯或渡口，捏住上提放舟"
+            state.route.isEmpty() -> "看向金色桥心，捏住上提放舟"
+            else -> "水路已通 · 从一岸拖向对岸，再造一桥"
+        }
+        GardenText("${state.islandName}   ·   $hint", color = GardenPalette.amber, size = 18.sp, bold = true,
+            modifier = Modifier.clip(CardShape).background(GardenPalette.panelBg).padding(horizontal = 20.dp, vertical = 10.dp))
+        return
+    }
     val m = state.buildResult.metrics
     val unlocked = state.cardStatuses.count { it.completed }
     val toast = state.evolutionToast

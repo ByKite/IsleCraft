@@ -1,6 +1,7 @@
 package com.bykite.islecraft
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
@@ -11,27 +12,89 @@ import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.bykite.islecraft.audio.IsleSoundEngine
 import com.bykite.islecraft.islecore.*
 import com.bykite.islecraft.perf.IsleFrameMonitor
 import com.bykite.islecraft.spatial.IsleProceduralTextures
 import com.pico.spatial.ui.foundation.dsl.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class IsleCraftApplication : Application() {
     private var startedActivities = 0
+    private lateinit var startup: SceneStartup
+    private var initialized = false
+    // A container can compose before the first Activity.onStart.
+    private val foreground = MutableStateFlow(true)
+
+    private fun memoryInfo(): ActivityManager.MemoryInfo {
+        val info = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+        return info
+    }
+
+    private fun initializeIsland(prewarm: Boolean) {
+        if (initialized) return
+        IsleCraftStore.initStorage(this)
+        if (prewarm) {
+            IsleProceduralTextures.prewarmAsync(IsleStyle.JIANGNAN)
+            IsleSoundEngine.warmUp()
+        }
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            registerDebugCommandReceiver()
+        }
+        initialized = true
+    }
+
+    private fun mayMount(): Boolean {
+        if (startup.admitted) return true
+        val info = memoryInfo()
+        return startup.canMount(SystemClock.uptimeMillis(), info.lowMemory, info.availMem - info.threshold)
+    }
+
+    internal fun readyForWindow() = initialized && (startup.admitted || foreground.value && mayMount())
+
+    internal suspend fun awaitWindow() = withContext(Dispatchers.Main.immediate) {
+        val since = SystemClock.uptimeMillis()
+        while (true) {
+            if (!foreground.value) foreground.first { it }
+            if (mayMount()) break
+            delay(SceneStartup.POLL_MS)
+        }
+        // First use generates just the selected assets. Avoid competing prewarm workers here.
+        initializeIsland(prewarm = false)
+        Log.i("IsleCraft", "event=startup_resume waitMs=${SystemClock.uptimeMillis() - since}")
+    }
+
+    private fun releaseInactiveResources() {
+        IsleFrameMonitor.stop()
+        if (!initialized) return
+        IsleCraftStore.stopTimelapseIfRunning()
+        IsleCraftStore.trimRenderCaches()
+        IsleSoundEngine.release()
+    }
 
     override fun onCreate() {
         super.onCreate()
-        Log.i("IsleCraft", "IsleCraftApplication onCreate: booting PICO Spatial app V1.1.0")
-        IsleCraftStore.initStorage(this)
-        IsleProceduralTextures.prewarmAsync(IsleStyle.JIANGNAN)
-        IsleSoundEngine.warmUp()
+        Log.i("IsleCraft", "IsleCraftApplication onCreate: booting PICO Spatial app V2.0.1")
+        val info = memoryInfo()
+        val uptime = SystemClock.uptimeMillis()
+        startup = SceneStartup(info.totalMem, uptime)
+        val headroom = info.availMem - info.threshold
+        val prewarm = startup.canPrewarm(info.lowMemory, headroom)
+        Log.i("IsleCraft", "event=startup_memory uptimeMs=$uptime totalMiB=${info.totalMem / 1048576} headroomMiB=${headroom / 1048576} low=${info.lowMemory} prewarm=$prewarm")
+        if (prewarm) initializeIsland(prewarm = true)
         registerActivityLifecycleCallbacks(
             object : ActivityLifecycleCallbacks {
                 override fun onActivityStarted(activity: Activity) {
                     if (startedActivities == 0) {
+                        foreground.value = true
                         IsleFrameMonitor.start()
                     }
                     startedActivities++
@@ -40,9 +103,9 @@ class IsleCraftApplication : Application() {
                 override fun onActivityStopped(activity: Activity) {
                     startedActivities = (startedActivities - 1).coerceAtLeast(0)
                     if (startedActivities == 0) {
-                        IsleFrameMonitor.stop()
-                        IsleCraftStore.stopTimelapseIfRunning()
-                        IsleSoundEngine.release()
+                        foreground.value = false
+                        startup.pause()
+                        releaseInactiveResources()
                     }
                 }
 
@@ -53,26 +116,23 @@ class IsleCraftApplication : Application() {
                 override fun onActivityDestroyed(activity: Activity) {}
             },
         )
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            registerDebugCommandReceiver()
-        }
-        launch(::mainApp)
+        // SpatialStubActivity.onCreate expects its containers to be registered synchronously.
+        launch(this::mainApp)
     }
 
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            IsleFrameMonitor.stop()
-            IsleCraftStore.stopTimelapseIfRunning()
+            releaseInactiveResources()
+        } else if (initialized && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            IsleCraftStore.trimRenderCaches()
             IsleSoundEngine.release()
         }
     }
 
     override fun onTerminate() {
-        IsleFrameMonitor.stop()
-        IsleCraftStore.stopTimelapseIfRunning()
-        IsleSoundEngine.release()
+        releaseInactiveResources()
         super.onTerminate()
     }
 
@@ -179,7 +239,7 @@ class IsleCraftApplication : Application() {
         }
         registerReceiver(
             receiver,
-            IntentFilter("com.bykite.islecraft.DEBUG_CMD"),
+            IntentFilter("$packageName.DEBUG_CMD"),
             android.Manifest.permission.DUMP,
             mainHandler,
             RECEIVER_EXPORTED,

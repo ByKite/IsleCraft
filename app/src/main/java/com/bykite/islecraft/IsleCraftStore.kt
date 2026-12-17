@@ -30,8 +30,8 @@ enum class DioramaCameraPreset(
     val pitchDeg: Float,
     val yawDeg: Float,
 ) {
-    HERO_ISO("hero_iso", "全景", 28f, -40f),
-    EYE_BRIDGE("eye_bridge", "平视水巷", 10f, 36f),
+    HERO_ISO("hero_iso", "全景", 26f, -16f),
+    EYE_BRIDGE("eye_bridge", "平视水巷", 5f, -4f),
     TOP_CANAL("top_canal", "俯瞰运河", 56f, -15f),
     LOW_CLIFF("low_cliff", "仰观浮岩", -16f, 26f),
 }
@@ -71,7 +71,14 @@ data class MeshUploadTelemetry(
     val lastUploaderMode: String = "raw_mesh",
 )
 
+enum class CanalTool(val title: String) {
+    BRIDGE("提桥"), RIVER("开河"), BUILD("筑境")
+}
+
 data class IsleCraftUiState(
+    val tool: CanalTool = CanalTool.BRIDGE,
+    val sailing: Long = 0,
+    val route: List<Moor> = emptyList(),
     val islandName: String,
     val activePresetId: String,
     val grid: IsleGrid,
@@ -123,6 +130,12 @@ data class IsleCraftUiState(
 object IsleCraftStore {
     private const val TAG = "IsleCraft"
 
+    internal val renderCacheTrimmers = mutableSetOf<() -> Unit>()
+
+    fun trimRenderCaches() {
+        renderCacheTrimmers.toList().forEach { it() }
+    }
+
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var timelapseJob: Job? = null
     private var guidedTourJob: Job? = null
@@ -132,7 +145,7 @@ object IsleCraftStore {
     private var lastBuildSoundMs = 0L
     private var buildComboStep = 0
 
-    private val initialPreset = IslePresets.MISTY_JIANGNAN
+    private val initialPreset = IslePresets.LANTERN_REACH
     private val initialSnapshot = IsleSnapshot(
         grid = initialPreset.grid,
         activePresetId = initialPreset.id,
@@ -168,7 +181,7 @@ object IsleCraftStore {
             themeRevision = 1L,
             style = initialPreset.recommendedStyle,
             timeOfDay = initialPreset.recommendedTime,
-            selectedLayer = FirstBridgeGuideState.TARGET_Y,
+            selectedLayer = 0,
             selectedBrush = CellType.STONE,
             cutawayEnabled = false,
             timelapseActive = false,
@@ -176,21 +189,14 @@ object IsleCraftStore {
             timelapseTotal = 0,
             timelapseLabelZh = null,
             guidedTourActive = false,
-            zenMode = false,
+            zenMode = true,
             evolutionToast = null,
             evolutionToastRevision = 0L,
-            firstBridgeGuide = FirstBridgeGuideState.initial(),
+            firstBridgeGuide = FirstBridgeGuideState.initial().onDismissed(),
             completedDiscoveryStrokes = emptySet(),
             discoveryHint = initialHint,
-            cursor = SpatialCursorState(
-                x = FirstBridgeGuideState.TARGET_X,
-                y = FirstBridgeGuideState.TARGET_Y,
-                z = FirstBridgeGuideState.TARGET_Z,
-                isErase = false,
-                isLayerFocus = true,
-                isHintBeacon = true,
-            ),
-            cursorRevision = 1L,
+            cursor = null,
+            cursorRevision = 0L,
             impactCell = null,
             impactRevision = 0L,
             soundMuted = false,
@@ -203,7 +209,7 @@ object IsleCraftStore {
             autoRotate = false,
             cameraPreset = DioramaCameraPreset.HERO_ISO,
             cameraRevision = 1L,
-            lastActionNote = "首步体验：直点 3D 金柱或左窗 L1「桥+」水道格落青石，即时遇水成桥",
+            lastActionNote = "看向金灯，轻点或捏住上提",
             exportInFlight = false,
             lastExportSummary = null,
             lastExportReport = null,
@@ -309,7 +315,7 @@ object IsleCraftStore {
         }
 
     private fun hasSameRenderGeometry(a: IsleBuildResult, b: IsleBuildResult): Boolean =
-        MaterialBucket.entries.all { bucket -> a.bucket(bucket).sameContentAs(b.bucket(bucket)) }
+        a.batches.size == b.batches.size && a.batches.indices.all { a.batches[it].sameContentAs(b.batches[it]) }
 
     private fun nextComboStep(isEdit: Boolean): Int {
         if (!isEdit) return 0
@@ -393,6 +399,7 @@ object IsleCraftStore {
         emitDiffToast: Boolean = false,
         playAudio: Boolean = false,
         isUserVoxelEdit: Boolean = false,
+        prepared: PreparedRiver? = null,
         noteBuilder: (prev: IsleMetrics, next: IsleMetrics, diff: GrammarDiffSummary) -> String,
     ) {
         cancelGuidedTourIfRunning()
@@ -404,8 +411,11 @@ object IsleCraftStore {
         val prevState = _uiState.value
 
         val queuedAt = System.nanoTime()
-        val rebuilt = IsleGrammarEngine.build(snapshot.grid)
-        val renderRebuilt = buildRenderResult(snapshot.grid, rebuilt, prevState.cutawayEnabled, prevState.selectedLayer)
+        val rebuilt = prepared?.match(prevState.grid, prevState.buildResult, snapshot.grid)
+            ?: IsleGrammarEngine.update(prevState.grid, prevState.buildResult, snapshot.grid)
+        val enteringCanal = snapshot.grid.canal != null && prevState.grid.canal == null
+        val layer = if (enteringCanal) 0 else prevState.selectedLayer
+        val renderRebuilt = buildRenderResult(snapshot.grid, rebuilt, prevState.cutawayEnabled, layer)
         val cards = PoeticCards.evaluateAll(rebuilt.metrics)
         val diff = IsleEvolutionDiff.diff(
             before = prevState.buildResult.metrics,
@@ -471,12 +481,15 @@ object IsleCraftStore {
             activePresetId = snapshot.activePresetId,
         )
 
-        val renderMode = if (prevState.cutawayEnabled) RenderMode.Cutaway(prevState.selectedLayer) else RenderMode.Normal
+        val renderMode = if (prevState.cutawayEnabled) RenderMode.Cutaway(layer) else RenderMode.Normal
         _uiState.update { cur ->
             cur.copy(
                 islandName = snapshot.islandName,
                 activePresetId = snapshot.activePresetId,
                 grid = snapshot.grid,
+                route = Waterways.route(snapshot.grid),
+                tool = if (enteringCanal) CanalTool.BRIDGE else cur.tool,
+                selectedLayer = layer,
                 buildResult = rebuilt,
                 renderBuildResult = renderRebuilt,
                 renderMode = renderMode,
@@ -490,7 +503,7 @@ object IsleCraftStore {
                 firstBridgeGuide = nextGuide,
                 completedDiscoveryStrokes = nextCompletedStrokes,
                 discoveryHint = nextHint,
-                cursor = cursor ?: cur.cursor,
+                cursor = if (enteringCanal) null else cursor ?: cur.cursor,
                 cursorRevision = if (cursor != null) cur.cursorRevision + 1L else cur.cursorRevision,
                 impactCell = if (isUserVoxelEdit && cursor != null) cursor else cur.impactCell,
                 impactRevision = if (isUserVoxelEdit && cursor != null) cur.impactRevision + 1L else cur.impactRevision,
@@ -502,7 +515,7 @@ object IsleCraftStore {
                 lastActionNote = note,
             )
         }
-        if (isUserVoxelEdit || eventName == "clear") {
+        if (isUserVoxelEdit || eventName in listOf("clear", "undo", "redo")) {
             scheduleAutoDraftSave(snapshot)
         }
         logSnapshot(eventName, rebuilt.metrics, snapshot.style, snapshot.timeOfDay)
@@ -517,6 +530,7 @@ object IsleCraftStore {
         emitDiffToast: Boolean = false,
         playAudio: Boolean = false,
         isUserVoxelEdit: Boolean = false,
+        prepared: PreparedRiver? = null,
         noteBuilder: (prev: IsleMetrics, next: IsleMetrics, diff: GrammarDiffSummary) -> String,
     ) {
         val prevState = _uiState.value
@@ -536,6 +550,7 @@ object IsleCraftStore {
             emitDiffToast = emitDiffToast,
             playAudio = playAudio,
             isUserVoxelEdit = isUserVoxelEdit,
+            prepared = prepared,
             noteBuilder = noteBuilder,
         )
     }
@@ -568,10 +583,53 @@ object IsleCraftStore {
         }
     }
 
+    fun chooseTool(tool: CanalTool) {
+        stopTimelapseIfRunning()
+        if (tool != CanalTool.BUILD && _uiState.value.selectedLayer != 0) setLayer(0)
+        _uiState.update { it.copy(tool = tool, autoRotate = false, cursor = null, lastActionNote = tool.title) }
+        if (tool == CanalTool.RIVER) setCameraPreset(DioramaCameraPreset.TOP_CANAL)
+    }
+
+    fun sailAgain() {
+        _uiState.update { it.copy(sailing = it.sailing + 1) }
+    }
+
+    internal fun editCanal(grid: IsleGrid, event: String, prepared: PreparedRiver? = null) {
+        val old = _uiState.value.grid
+        if (old.canal == null || grid.canal == null || grid == old) {
+            _uiState.update { it.copy(lastActionNote = "请保留建筑与桥头，沿空地或青石开河") }
+            return
+        }
+        applyGridChange(grid, event, playAudio = true, isUserVoxelEdit = true, prepared = prepared,
+            placedCell = if (event == "river") CellType.WATER else CellType.STONE
+        ) { _, _, _ -> if (Waterways.route(grid).isEmpty()) "航道未通 · 试试提桥或绕行" else "水巷已通 · 乌篷启航" }
+    }
+
     fun tapCell(x: Int, z: Int, source: String = "grid") {
         val state = _uiState.value
         val y = state.selectedLayer
         val existing = state.grid.get(x, y, z)
+        val canal = state.grid.canal
+        if (canal != null && !state.timelapseActive) {
+            val point = Moor(x,z)
+            val level = canal.bridges[point]
+            if (state.tool == CanalTool.RIVER) {
+                editCanal(Waterways.carve(state.grid, listOf(point)), "river")
+                return
+            }
+            if (state.tool == CanalTool.BRIDGE) {
+                if (Waterways.alongX(state.grid, point) != null) {
+                    val nextLevel = when (level) { null, 2 -> 0; else -> 2 }
+                    editCanal(Waterways.bridge(state.grid, point, nextLevel), "bridge_tap")
+                } else _uiState.update { it.copy(lastActionNote = "桥位需两侧青石、前后有水") }
+                return
+            }
+            if (y == 0 && level != null && state.selectedBrush == CellType.EMPTY) {
+                editCanal(Waterways.bridge(state.grid, point, null), "remove_bridge")
+                return
+            }
+            if (existing == state.selectedBrush) return
+        }
         // Zero-friction toggle: tapping same brush type erases it; otherwise paints brush
         val target = if (state.selectedBrush != CellType.EMPTY && existing == state.selectedBrush) {
             CellType.EMPTY
@@ -625,6 +683,10 @@ object IsleCraftStore {
 
     fun onSpatialIslandTap(x: Int, z: Int) {
         val state = _uiState.value
+        if (state.grid.canal != null) {
+            if (!state.timelapseActive) tapCell(x, z, source = "spatial3d")
+            return
+        }
         when (state.centerTapMode) {
             CenterTapMode.BUILD -> tapCell(x, z, source = "spatial3d")
             CenterTapMode.CYCLE_TIME -> {
@@ -695,6 +757,7 @@ object IsleCraftStore {
         _uiState.update { st ->
             st.copy(
                 selectedLayer = hint.y,
+                tool = CanalTool.BUILD,
                 selectedBrush = brush,
                 renderBuildResult = nextRender,
                 renderMode = if (st.cutawayEnabled) RenderMode.Cutaway(hint.y) else RenderMode.Normal,
@@ -767,6 +830,7 @@ object IsleCraftStore {
         _uiState.update {
             it.copy(
                 selectedBrush = brush,
+                tool = CanalTool.BUILD,
                 lastActionNote = "画笔：${brush.titleZh} — ${brush.hintZh}",
             )
         }
@@ -796,6 +860,7 @@ object IsleCraftStore {
         _uiState.update { st ->
             st.copy(
                 selectedLayer = clamped,
+                tool = CanalTool.BUILD,
                 renderBuildResult = nextRender,
                 renderMode = if (st.cutawayEnabled) RenderMode.Cutaway(clamped) else RenderMode.Normal,
                 meshRevision = if (meshChanged) st.meshRevision + 1L else st.meshRevision,
@@ -1101,6 +1166,7 @@ object IsleCraftStore {
     fun loadPreset(preset: IslePreset) {
         cancelGuidedTourIfRunning()
         cancelTimelapseLocked(restoreMesh = false)
+        if (preset.grid.canal != null) chooseTool(CanalTool.BRIDGE)
         val snapshot = IsleSnapshot(
             grid = preset.grid,
             activePresetId = preset.id,

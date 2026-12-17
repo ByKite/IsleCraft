@@ -325,6 +325,38 @@ object IslePresets {
         ),
     )
 
+    val LANTERN_REACH = IslePreset(
+        id = "lantern_reach",
+        titleZh = "晚渡",
+        subtitleZh = "提桥放舟 · 一笔开河",
+        recommendedStyle = IsleStyle.JIANGNAN,
+        recommendedTime = TimeOfDay.DUSK,
+        grid = parseLayers(mapOf(
+            0 to listOf(
+                "..........",
+                "..THSHHT..",
+                ".THHWHHHT.",
+                ".TSSWSST..",
+                ".HHTWSSS..",
+                ".HSSWSSHT.",
+                ".TSWWWSH..",
+                "..SWWWTT..",
+                "...SWWS...",
+                "..........",
+            ),
+            1 to listOf(
+                "..........",
+                "...HHH....",
+                "..H...HH..",
+                "..........",
+                ".HH.......",
+                "..........",
+                ".......P..",
+            ),
+            2 to listOf("..........", "....P....."),
+        )).withCanal(Canal(Moor(4, 7), Moor(4, 2), mapOf(Moor(4, 5) to 0))),
+    )
+
     val all: List<IslePreset> = listOf(
         MISTY_JIANGNAN,
         CLOUD_PAVILIONS,
@@ -332,7 +364,7 @@ object IslePresets {
         SEA_BEACON_ISLE,
     )
 
-    val galleryPresets: List<IslePreset> = all + STARTER_ISLE
+    val galleryPresets: List<IslePreset> = listOf(LANTERN_REACH) + all + STARTER_ISLE
 
     fun byId(id: String): IslePreset = galleryPresets.firstOrNull { it.id == id } ?: MISTY_JIANGNAN
 }

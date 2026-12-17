@@ -29,8 +29,8 @@ import kotlin.math.sin
 internal class IsleProceduralTextures {
     companion object {
         private const val TAG = "IsleCraft3D"
-        private const val ATLAS_W = 64
-        private const val ATLAS_H = 32
+        internal const val ATLAS_W = 128
+        internal const val ATLAS_H = 64
         private const val BAND_W = ATLAS_W / 4
 
         private val prewarmedPixels = ConcurrentHashMap<String, IntArray>()
@@ -40,7 +40,7 @@ internal class IsleProceduralTextures {
 
         /**
          * Pre-computes procedural pixel buffers off the Main thread during Application.onCreate()
-         * so SpatialView.initial uploads textures in <60 ms with zero ANR risk.
+         * to keep atlas synthesis off the first spatial frame when possible.
          */
         fun prewarmAsync(style: IsleStyle = IsleStyle.JIANGNAN) {
             prewarmExec.execute {
@@ -97,7 +97,7 @@ internal class IsleProceduralTextures {
             return (ai shl 24) or (ri shl 16) or (gi shl 8) or bi
         }
 
-        private fun computeBucketPixels(
+        internal fun computeBucketPixels(
             style: IsleStyle,
             bucket: MaterialBucket,
             palette: BucketPalette,
@@ -110,7 +110,7 @@ internal class IsleProceduralTextures {
                 val v = 1f - py.toFloat() / (ATLAS_H - 1)
                 val rowOff = py * ATLAS_W
                 for (px in 0 until ATLAS_W) {
-                    val band = (px / BAND_W).coerceIn(0, 3)
+                    val band = px / BAND_W
                     val uLocal = (px - band * BAND_W).toFloat() / (BAND_W - 1)
                     val base = stops[band]
                     var r = base.r
@@ -120,14 +120,21 @@ internal class IsleProceduralTextures {
 
                     when (bucket) {
                         MaterialBucket.WALL -> {
-                            val grain = (fbm(uLocal * 7f, v * 12f, styleSeed + band * 11) - 0.5f)
+                            val grain = smoothNoise(uLocal * 9f, v * 15f, styleSeed + band * 11) - 0.5f
                             when (band) {
                                 0 -> {
-                                    val eavesAo = if (v > 0.82f) 1f - ((v - 0.82f) / 0.18f) * 0.24f else 1f
-                                    val basePatina = if (v < 0.16f) 1f - ((0.16f - v) / 0.16f) * 0.14f else 1f
-                                    val rainStreak = (smoothNoise(uLocal * 16f, v * 2.2f, styleSeed + 5) - 0.5f) * 0.045f
-                                    val shade = (eavesAo * basePatina + grain * 0.065f + rainStreak).coerceIn(0.65f, 1.06f)
-                                    r *= shade; g *= shade; b *= (shade * 0.992f)
+                                    val eaves = ((v - 0.60f) / 0.40f).coerceAtLeast(0f)
+                                    val footing = ((0.25f - v) / 0.25f).coerceAtLeast(0f)
+                                    val corner = abs(uLocal - 0.5f)*2f
+                                    // Cool bounced skylight under eaves, damp limewash at the stone sill.
+                                    val streak = smoothNoise(uLocal * 14f, v * 2.6f, styleSeed + 5)
+                                    val damp = footing * (0.45f + 0.70f * streak)
+                                    val fleck = hashNoise(px, py, styleSeed) - 0.5f
+                                    val shade = 0.97f - 0.38f * eaves * eaves - 0.26f * damp -
+                                        0.14f * corner * corner + grain * 0.12f + fleck * 0.04f
+                                    r *= shade - 0.045f * damp
+                                    g *= shade + 0.044f * eaves
+                                    b *= shade + 0.15f * eaves - 0.035f * damp
                                 }
                                 1 -> {
                                     val rowIdx = (v * 5f).toInt()
@@ -137,9 +144,20 @@ internal class IsleProceduralTextures {
                                     val shade = (mortar + grain * 0.08f).coerceIn(0.70f, 1.05f)
                                     r *= shade; g *= shade; b *= shade
                                 }
+                                2 -> {
+                                    val edge = minOf(minOf(uLocal, 1f - uLocal), minOf(v, 1f - v))
+                                    val bevel = when {
+                                        edge < 0.071f -> 0.79f
+                                        edge < 0.108f -> if (v > 0.5f) 1.09f else 0.94f
+                                        else -> 1f
+                                    }
+                                    val veins = fbm(uLocal*4.8f, v*3.3f, styleSeed+55)
+                                    val shade = bevel*(0.91f + 0.16f*veins + 0.16f*grain)
+                                    r *= shade; g *= shade; b *= shade
+                                }
                                 else -> {
-                                    val rows = if (band == 2) 4f else 6f
-                                    val cols = if (band == 2) 3f else 4f
+                                    val rows = 6f
+                                    val cols = 4f
                                     val rowIdx = (v * rows).toInt()
                                     val rowFrac = (v * rows) - rowIdx
                                     val colPos = (uLocal * cols) + (rowIdx % 2) * 0.5f
@@ -155,14 +173,23 @@ internal class IsleProceduralTextures {
                         }
 
                         MaterialBucket.ROOF -> {
-                            val grain = (fbm(uLocal * 8f, v * 10f, styleSeed + band * 7) - 0.5f) * 0.07f
+                            val grain = (smoothNoise(uLocal * 8f, v * 10f, styleSeed + band * 7) - 0.5f) * 0.09f
                             if (band <= 1) {
                                 val rib = 0.5f + 0.5f * cos(uLocal * 6f * 2f * PI.toFloat())
-                                val rowFrac = (v * 6f) % 1f
-                                val overlapShadow = if (rowFrac < 0.16f) 0.78f + (rowFrac / 0.16f) * 0.22f else 1.0f
-                                val eaveShadow = 0.84f + 0.22f * v
-                                val shade = ((0.88f + 0.18f * rib) * overlapShadow * eaveShadow + grain).coerceIn(0.55f, 1.16f)
-                                r *= shade; g *= shade; b *= (shade * 1.02f)
+                                val row = v * 6f + 0.14f * rib
+                                val rowFrac = row - row.toInt()
+                                val overlapShadow = when {
+                                    rowFrac < 0.20f -> 0.60f + rowFrac * 2f
+                                    rowFrac > 0.88f -> 1.12f
+                                    else -> 1f
+                                }
+                                val tile = hashNoise((uLocal * 6f + 0.5f).toInt(), row.toInt(), styleSeed) - 0.5f
+                                val shade = (0.84f + 0.31f * rib + tile * 0.16f) *
+                                    overlapShadow * (0.82f + 0.23f * v) + grain
+                                val glaze = rib * rib * v * 0.055f
+                                r = r * shade + glaze
+                                g = g * shade + glaze
+                                b = b * shade + glaze * 0.82f
                             } else {
                                 val crown = 0.86f + 0.22f * v + grain
                                 r *= crown; g *= crown; b *= crown
@@ -183,15 +210,34 @@ internal class IsleProceduralTextures {
 
                         MaterialBucket.WATER -> {
                             if (band < 3) {
-                                val c1 = sin(uLocal * 16f + sin(v * 12f) * 1.5f)
-                                val c2 = cos(v * 14f - cos(uLocal * 10f) * 1.3f)
-                                val caustic = ((c1 * c2) * 0.5f + 0.5f)
-                                val shimmer = if (caustic > 0.74f) (caustic - 0.74f) * 0.65f else 0f
-                                val rippleShade = 0.90f + 0.12f * smoothNoise(uLocal * 8f, v * 8f, styleSeed + band)
-                                r = (r * rippleShade + shimmer * 0.55f).coerceIn(0f, 1f)
-                                g = (g * rippleShade + shimmer * 0.75f).coerceIn(0f, 1f)
-                                b = (b * rippleShade + shimmer * 0.72f).coerceIn(0f, 1f)
-                                alpha = if (band == 0) 0.78f else 0.84f
+                                // Canal U measures bank clearance. Warp reflection patches in both
+                                // axes so repeated triangles don't turn a wave into a ruler line.
+                                val flowV = 1f - (py + 0.5f) / ATLAS_H
+                                var swell = smoothNoise(uLocal * 3.2f, flowV * 4.1f, styleSeed + band) - 0.5f
+                                var ripple = smoothNoise(uLocal * 6f + flowV * 2f, flowV * 11f + swell * 2.6f, styleSeed + 7)
+                                // Neighboring canal cells meet at V=.94 and .06, not the atlas ends.
+                                if (band == 1 && flowV > 0.72f) {
+                                    val t = ((flowV - 0.72f) * 5f).coerceAtMost(1f)
+                                    val blend = t * t * (3f - 2f * t)
+                                    val nextV = flowV - 0.88f
+                                    val nextSwell = smoothNoise(uLocal * 3.2f, nextV * 4.1f, styleSeed + band) - 0.5f
+                                    val nextRipple = smoothNoise(uLocal * 6f + nextV * 2f, nextV * 11f + nextSwell * 2.6f, styleSeed + 7)
+                                    swell += blend * (nextSwell - swell)
+                                    ripple += blend * (nextRipple - ripple)
+                                }
+                                val glint = (ripple - 0.72f).coerceAtLeast(0f)
+                                val shade = 0.94f + 0.18f * swell + 0.10f * ripple
+                                r = r * shade + glint * 0.42f
+                                g = g * shade + glint * 0.30f
+                                b = b * shade + glint * 0.31f
+                                if (band == 1) {
+                                    val open = (uLocal * 1.44f + swell * 0.18f).coerceIn(0f, 1f)
+                                    val sky = open * open * (3f - 2f * open)
+                                    r = r * (0.68f + 0.32f * sky) + 0.07f * sky
+                                    g *= 0.56f + 0.44f * sky
+                                    b *= 0.71f + 0.29f * sky
+                                }
+                                alpha = if (band == 0) 0.86f else 0.93f
                             } else {
                                 val foam = 0.88f + 0.16f * fbm(uLocal * 12f, v * 12f, styleSeed + 41)
                                 r *= foam; g *= foam; b *= foam
@@ -200,17 +246,24 @@ internal class IsleProceduralTextures {
                         }
 
                         MaterialBucket.WOOD -> {
-                            val grain = sin((uLocal * 14f + fbm(uLocal * 4f, v * 3f, styleSeed + band) * 2.2f) * PI.toFloat())
-                            val ao = (if (v < 0.10f) 0.82f + v * 1.8f else 1f) * (if (v > 0.90f) 0.82f + (1f - v) * 1.8f else 1f)
-                            val shade = (ao * (0.94f + 0.09f * grain)).coerceIn(0.65f, 1.12f)
-                            r *= shade; g *= shade; b *= shade
+                            val curl = smoothNoise(uLocal * 4f, v * 3f, styleSeed + band) - 0.5f
+                            val fibre = smoothNoise(uLocal * 17f + curl * 2.5f, v * 2.2f, styleSeed + 21) - 0.5f
+                            val edge = (1f - minOf(v, 1f - v) * 6f).coerceAtLeast(0f)
+                            val shade = 0.98f - 0.20f * edge + 0.15f * curl + 0.26f * fibre
+                            r *= shade
+                            g *= shade + 0.08f * fibre
+                            b *= shade + 0.12f * fibre
                         }
 
                         MaterialBucket.FOLIAGE -> {
                             val stipple = fbm(uLocal * 12f, v * 12f, styleSeed + band * 17)
-                            val sunGrad = 0.72f + 0.36f * v
-                            val shade = (sunGrad * (0.86f + 0.28f * stipple)).coerceIn(0.50f, 1.16f)
+                            val sunGrad = 0.54f + 0.63f * v
+                            val shade = (sunGrad * (0.77f + 0.48f * stipple)).coerceIn(0.44f, 1.24f)
                             r *= shade; g *= (shade * 1.02f); b *= shade
+                            if (band == 3) {
+                                g += 0.27f*v*v
+                                b += 0.19f*v*v
+                            }
                         }
 
                         MaterialBucket.GLOW -> {
@@ -221,7 +274,7 @@ internal class IsleProceduralTextures {
                                 val paper = 0.96f + 0.06f * smoothNoise(uLocal * 10f, v * 10f, styleSeed)
                                 val crossBar = if (abs(uLocal - 0.5f) < 0.06f || abs(v - 0.5f) < 0.06f) 0.78f else 1.0f
                                 val shade = radial * paper * crossBar
-                                r *= shade; g *= shade; b *= shade
+                                r *= shade; g *= shade*(1.06f-0.28f*dy); b *= shade*(1.13f-0.39f*dy)
                             } else {
                                 val core = 0.82f + 0.28f * sin(v * PI.toFloat())
                                 val rib = if (abs((v * 5f) % 1f - 0.5f) < 0.07f) 0.84f else 1.0f

@@ -5,6 +5,180 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object IsleAmbientMeshes {
+    // Body and canopy share a transform. Feet pivot separately below the hem.
+    fun walker(): List<BucketMeshData> {
+        val s = IsleSpec.CELL_SIZE
+        val cloth = BucketMeshBuilder(MaterialBucket.ROOF).apply {
+            addPrism(0f, 0.085f*s, 0f, 0.081f*s, 0.226f*s, 0.052f*s, 8, 0.38f)
+            addPrism(0f, 0.218f*s, 0f, 0.045f*s, 0.258f*s, 0.058f*s, 6, 0.64f)
+        }
+        val lacquer = BucketMeshBuilder(MaterialBucket.WOOD).apply {
+            addPrism(0f, 0.236f*s, 0f, 0.046f*s, 0.319f*s, 0.054f*s, 7, 0.16f)
+            addPrism(0f, 0.153f*s, 0f, 0.065f*s, 0.18f*s, 0.063f*s, 8, 0.42f)
+            addPrism(0.062f*s, 0.15f*s, 0f, 0.008f*s, 0.46f*s, 0.006f*s, 5, 0.2f)
+        }
+        val silk = BucketMeshBuilder(MaterialBucket.GLOW).apply {
+            val crown = Vec3(0.062f*s, 0.45f*s, 0f)
+            fun tip(i: Int) = Vec3((0.062f + 0.202f*cos(i*PI.toFloat()/6))*s, 0.358f*s,
+                0.202f*sin(i*PI.toFloat()/6)*s)
+            for (i in 0 until 12) {
+                val a = tip(i)
+                val b = tip(i+1)
+                addTri(crown, b, a, u = if (i%2 == 0) 0.64f else 0.87f)
+                lacquer.addTri(crown + Vec3(0f, 0.005f*s, 0f), a, a + (b-a)*0.09f, u = 0.46f)
+            }
+        }
+        val foot = BucketMeshBuilder(MaterialBucket.WOOD).apply {
+            addCenteredBox(0f, -0.05f*s, 0f, 0.019f*s, 0.05f*s, 0.023f*s, u = 0.14f)
+        }.build()
+        return listOf(cloth.build(), lacquer.build(), silk.build(), foot, foot)
+    }
+
+    fun wake(): BucketMeshData {
+        val s = IsleSpec.CELL_SIZE
+        return BucketMeshBuilder(MaterialBucket.WATER).apply {
+            for (side in listOf(-1f, 1f)) for (i in 0..2) {
+                fun p(x: Float, z: Float) = Vec3(side*(x+0.035f*i)*s, 0.021f*s, (z-0.114f*i)*s)
+                addQuad(p(0.092f, 0.14f), p(0.13f, 0.08f), p(0.18f, -0.12f), p(0.124f, 0.046f), u = 0.86f)
+            }
+        }.build()
+    }
+
+    // A 2x2 patch gives the shoal turning room beyond the reach of the quay walls.
+    fun pond(grid: IsleGrid): Moor? {
+        for (z in grid.depth - 2 downTo 0) for (x in 0 until grid.width - 1) {
+            if ((0..3).all { i ->
+                val a = x + i % 2
+                val b = z + i / 2
+                grid.get(a,0,b) == CellType.WATER && grid.get(a,1,b) == CellType.EMPTY
+            }) return Moor(x,z)
+        }
+        return null
+    }
+
+    fun koi(): BucketMeshData = BucketMeshBuilder(MaterialBucket.GLOW).apply {
+        val s = IsleSpec.CELL_SIZE
+        for (i in 0..2) {
+            val x = 0.31f + 0.145f*i
+            val z = if (i == 1) 0.27f else -0.18f*i
+            fun p(w: Float, d: Float, h: Float = 0f) = Vec3((x+w)*s, h*s, (z+d)*s)
+            val head = p(0f, 0.15f)
+            val back = p(0f, 0.04f, 0.023f)
+            val tail = p(-0.025f, -0.11f)
+            for (side in listOf(-1f, 1f)) {
+                val flank = p(side*0.049f, 0.048f)
+                addTri(head, flank, back, u = if (i == 1) 0.34f else 0.88f)
+                addTri(back, flank, tail, u = if (i == 0) 0.34f else 0.63f)
+                addTri(tail, p(-0.035f, -0.149f), p(side*0.054f-0.037f, -0.19f), u = 0.88f)
+                addTri(flank, p(side*0.087f, -0.027f), p(0f, -0.017f), u = 0.34f)
+            }
+        }
+    }.build()
+
+    fun streetLighting(grid: IsleGrid): Pair<BucketMeshData, BucketMeshData> {
+        val shade = BucketMeshBuilder(MaterialBucket.ROCK)
+        val light = BucketMeshBuilder(MaterialBucket.GLOW)
+        val s = IsleSpec.CELL_SIZE
+        for (z in 0 until grid.depth) for (x in 0 until grid.width) {
+            if (grid.get(x,1,z) != CellType.EMPTY) continue
+            val ground = grid.get(x,0,z)
+            if (ground == CellType.TREE) {
+                fun root(w: Float, d: Float) = Vec3((x-4.5f+w)*s, 0.394f*s, (z-4.5f+d)*s)
+                shade.addTexturedQuad(root(-0.35f,-0.34f), root(0.35f,-0.34f), root(0.35f,0.34f), root(-0.35f,0.34f),
+                    0f,0f, 1f,0f, 1f,1f, 0f,1f)
+            }
+            if (ground == CellType.WATER && grid.canal != null) {
+                val at = Moor(x,z)
+                if (at in grid.canal.bridges) {
+                    val alongX = Waterways.alongX(grid, at) == true
+                    fun span(w: Float, d: Float) = Vec3((x-4.5f+if (alongX) w else d)*s,
+                        0.396f*s, (z-4.5f+if (alongX) d else w)*s)
+                    shade.addTexturedQuad(span(-0.41f,-0.46f), span(0.41f,-0.46f), span(0.41f,0.46f), span(-0.41f,0.46f),
+                        0.37f,0f, 0.63f,0f, 0.63f,1f, 0.37f,1f)
+                }
+                for ((dx,dz) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+                    val bank = grid.get(x+dx,0,z+dz)
+                    if (bank == CellType.WATER || bank == CellType.EMPTY) continue
+                    fun edge(w: Float, d: Float) = Vec3((x-4.5f+dx*d+dz*w)*s, 0.395f*s, (z-4.5f+dz*d-dx*w)*s)
+                    shade.addTexturedQuad(edge(-0.49f,0.14f), edge(0.49f,0.14f), edge(0.49f,0.4f), edge(-0.49f,0.4f),
+                        0.34f,0f, 0.66f,0f, 0.66f,0.40f, 0.34f,0.40f)
+                }
+            }
+            if (ground != CellType.STONE) continue
+            for ((dx,dz) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+                val near = grid.get(x+dx,0,z+dz)
+                if (near == CellType.STONE || near == CellType.WATER || near == CellType.EMPTY) continue
+                fun p(w: Float, d: Float, h: Float) = Vec3((x-4.5f+dx*d+dz*w)*s, h*s, (z-4.5f+dz*d-dx*w)*s)
+                // Use only the inner half of a soft radial mask against the footprint.
+                shade.addTexturedQuad(p(-0.50f,-0.22f,0.545f), p(0.50f,-0.22f,0.545f),
+                    p(0.50f,0.50f,0.545f), p(-0.50f,0.50f,0.545f),
+                    0.32f,0f, 0.68f,0f, 0.68f,0.51f, 0.32f,0.51f)
+                if (near != CellType.HOUSE) continue
+                light.addTexturedQuad(p(-0.50f,-0.41f,0.552f), p(0.50f,-0.41f,0.552f),
+                    p(0.50f,0.50f,0.552f), p(-0.50f,0.50f,0.552f),
+                    0f,0f, 1f,0f, 1f,0.59f, 0f,0.59f)
+                light.addTexturedQuad(p(-0.44f,0.48f,0.32f), p(0.44f,0.48f,0.32f),
+                    p(0.44f,0.48f,1.02f), p(-0.44f,0.48f,1.02f),
+                    0f,0f, 1f,0f, 1f,1f, 0f,1f)
+            }
+        }
+        return shade.build() to light.build()
+    }
+
+    fun sheen(grid: IsleGrid): BucketMeshData {
+        val s = IsleSpec.CELL_SIZE
+        val water = BucketMeshBuilder(MaterialBucket.WATER)
+        for (z in 0 until grid.depth) for (x in 0 until grid.width) {
+            if (grid.get(x, 0, z) != CellType.WATER) continue
+            for (i in 0..4) {
+                val phase = x * 16.32f + z * 43.13f + i * 1.93f
+                val cx = x - 4.5f + 0.252f*sin(phase)
+                val cz = z - 4.5f + (i-2)*0.156f + 0.062f*cos(phase)
+                val length = 0.085f + 0.046f*cos(phase*3f)
+                fun p(a: Float, b: Float) = Vec3((cx+a*length)*s, 0.401f*s, (cz+b*0.012f)*s)
+                water.addQuad(p(-1f,0f), p(0.2f,1f), p(1f,-0.4f), p(0f,-0.5f),
+                    u = if (i == 2 || i == 3) 0.85f else 0.13f)
+            }
+        }
+        return water.build()
+    }
+
+    fun lanternHandle(): BucketMeshData {
+        val s = IsleSpec.CELL_SIZE
+        return BucketMeshBuilder(MaterialBucket.GLOW).apply {
+            addPrism(0f, -0.16f*s, 0f, 0.025f*s, 0f, 0.13f*s, 6, 0.2f)
+            addPrism(0f, 0f, 0f, 0.13f*s, 0.16f*s, 0.025f*s, 6, 0.4f)
+        }.build()
+    }
+
+    fun strokePreview(
+        points: Set<Moor>, alongX: Boolean? = null, level: Int = 0, route: List<Moor> = emptyList(),
+    ): BucketMeshData {
+        val s = IsleSpec.CELL_SIZE
+        val mesh = BucketMeshBuilder(MaterialBucket.GLOW)
+        for (at in route) {
+            mesh.addPrism((at.x - 4.5f)*s, 0.409f*s, (at.z - 4.5f)*s, 0.046f*s, 0.427f*s, 0.038f*s, 6, 0.2f)
+        }
+        for (at in points) {
+            val x = (at.x - 4.5f) * s
+            val z = (at.z - 4.5f) * s
+            if (alongX == null) {
+                mesh.addPrism(x, 0.62f*s, z, 0.16f*s, 0.67f*s, 0.13f*s, 8)
+                continue
+            }
+            fun rail(t: Float, side: Float, h: Float): Vec3 {
+                val y = (0.64f + h + Waterways.rise(level) * (1f - t*t)) * s
+                return if (alongX) Vec3(x + t*0.6f*s, y, z + side*s) else Vec3(x + side*s, y, z + t*0.6f*s)
+            }
+            for (side in listOf(-0.24f, 0.24f)) for (i in -3..2) {
+                val a = i / 3f
+                val b = (i + 1) / 3f
+                mesh.addQuad(rail(a, side, 0f), rail(b, side, 0f), rail(b, side, 0.06f), rail(a, side, 0.06f))
+            }
+        }
+        return mesh.build()
+    }
+
     fun buildCursorBeaconMesh(cellSize: Float = IsleSpec.CELL_SIZE): BucketMeshData {
         val mesh = BucketMeshBuilder(MaterialBucket.GLOW)
         val half = 0.52f * cellSize

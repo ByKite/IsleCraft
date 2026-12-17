@@ -84,7 +84,7 @@ object IsleThemeResolver {
                     }
                     p.copy(
                         baseTint = tint,
-                        emissiveTint = Rgb(emScale, emScale * 0.94f, emScale * 0.82f),
+                        emissiveTint = Rgb(emScale, emScale * 0.84f, emScale * 0.65f),
                         roughness = if (time == TimeOfDay.NIGHT) 0.15f else 0.35f,
                     )
                 }
@@ -92,14 +92,15 @@ object IsleThemeResolver {
                 MaterialBucket.WATER -> {
                     val waterEmissive = when (time) {
                         TimeOfDay.DAY -> Rgb(0.10f, 0.24f, 0.24f)
-                        TimeOfDay.DUSK -> Rgb(0.18f, 0.16f, 0.18f)
-                        TimeOfDay.NIGHT -> Rgb(0.08f, 0.22f, 0.34f)
+                        TimeOfDay.DUSK -> Rgb(0.12f, 0.18f, 0.23f)
+                        TimeOfDay.NIGHT -> Rgb(0.07f, 0.16f, 0.26f)
                     }
                     p.copy(
                         baseTint = lights.ambientTint,
                         emissiveTint = waterEmissive,
-                        roughness = 0.12f,
-                        metallic = 0.16f,
+                        // Broaden highlights to avoid tiny specular flashes during head motion.
+                        roughness = 0.21f,
+                        metallic = 0.04f,
                     )
                 }
 
@@ -107,7 +108,7 @@ object IsleThemeResolver {
                     val floor = lights.nonGlowEmissiveFloor
                     p.copy(
                         baseTint = lights.ambientTint,
-                        emissiveTint = lights.ambientTint.scaled(floor),
+                        emissiveTint = lights.fillColor.scaled(floor),
                     )
                 }
             }
@@ -135,38 +136,38 @@ object IsleThemeResolver {
         )
 
         TimeOfDay.DUSK -> AtmosphereLights(
-            keyColor = Rgb(1.00f, 0.66f, 0.36f),
-            keyIntensity = 2.05f,
-            keyPitchDeg = -22f,
-            keyYawDeg = 58f,
-            rimColor = Rgb(0.52f, 0.54f, 0.92f),
+            keyColor = Rgb(1.00f, 0.70f, 0.43f),
+            keyIntensity = 2.94f,
+            keyPitchDeg = -36f,
+            keyYawDeg = 43f,
+            rimColor = Rgb(0.57f, 0.65f, 0.98f),
             rimIntensity = 1.05f,
             villageGlowColor = Rgb(1.00f, 0.62f, 0.22f),
             villageGlowIntensity = 1.55f,
             villageGlowRadius = 1.55f,
-            ambientTint = Rgb(0.98f, 0.88f, 0.80f),
+            ambientTint = Rgb(1f, 0.96f, 0.98f),
             glowEmissiveScale = 0.92f,
             nonGlowEmissiveFloor = 0.06f,
-            envLightScale = 0.92f,
-            fillColor = Rgb(0.58f, 0.62f, 0.92f),
-            fillIntensity = 0.86f,
+            envLightScale = 0.77f,
+            fillColor = Rgb(0.53f, 0.71f, 1f),
+            fillIntensity = 0.82f,
         )
 
         TimeOfDay.NIGHT -> AtmosphereLights(
             keyColor = Rgb(0.46f, 0.64f, 0.98f),
-            keyIntensity = 0.84f,
+            keyIntensity = 0.96f,
             keyPitchDeg = -52f,
             keyYawDeg = -36f,
             rimColor = Rgb(0.34f, 0.54f, 0.92f),
             rimIntensity = 0.88f,
-            villageGlowColor = Rgb(1.00f, 0.68f, 0.26f),
+            villageGlowColor = Rgb(1.00f, 0.58f, 0.22f),
             villageGlowIntensity = 2.75f,
             villageGlowRadius = 1.35f,
             ambientTint = Rgb(0.64f, 0.72f, 0.88f),
-            glowEmissiveScale = 1.95f,
+            glowEmissiveScale = 1.65f,
             nonGlowEmissiveFloor = 0.04f,
             envLightScale = 0.44f,
-            fillColor = Rgb(0.36f, 0.52f, 0.88f),
+            fillColor = Rgb(0.44f, 0.58f, 0.90f),
             fillIntensity = 0.58f,
         )
     }
@@ -181,38 +182,38 @@ object IsleThemeResolver {
                 roughness = 0.86f, metallic = 0.02f,
             ),
             MaterialBucket.WATER to BucketPalette(
-                stop0 = Rgb.hex(0x52D6C2), // sunlit shallow jade bank
-                stop1 = Rgb.hex(0x27A8A3), // luminous emerald Jiangnan canal
-                stop2 = Rgb.hex(0x1C7E84), // deep emerald pool
+                stop0 = Rgb.hex(0x88DABC), // sunlit shallow jade bank
+                stop1 = Rgb.hex(0x329E9F), // jade green Jiangnan canal
+                stop2 = Rgb.hex(0x256E78), // deep emerald pool
                 stop3 = Rgb.hex(0xD2F7F2), // ripple foam highlight
                 roughness = 0.10f, metallic = 0.14f, opacity = 0.78f,
             ),
             MaterialBucket.WALL to BucketPalette(
-                stop0 = Rgb.hex(0xFAF7F0), // crisp ivory whitewash plaster (粉墙)
+                stop0 = Rgb.hex(0xFFFCF4), // crisp ivory whitewash plaster (粉墙)
                 stop1 = Rgb.hex(0xEAE4D9), // weathered plaster trim & arch voussoirs
-                stop2 = Rgb.hex(0x9FAAB4), // carved Jiangnan bluestone (青石板)
+                stop2 = Rgb.hex(0xB3BFBD), // carved Jiangnan bluestone (青石板)
                 stop3 = Rgb.hex(0x74818C), // stone embankment & masonry courses
                 roughness = 0.76f, metallic = 0.02f,
             ),
             MaterialBucket.ROOF to BucketPalette(
-                stop0 = Rgb.hex(0x2F3B4A), // ink-blue slate tiles (黛瓦)
-                stop1 = Rgb.hex(0x435163), // upturned eave underside
-                stop2 = Rgb.hex(0x5E6E80), // ornate ridgepole & finial
+                stop0 = Rgb.hex(0x40566A), // ink-blue slate tiles (黛瓦)
+                stop1 = Rgb.hex(0x69808B), // upturned eave underside
+                stop2 = Rgb.hex(0x8294A5), // ornate ridgepole & finial
                 stop3 = Rgb.hex(0x27313E), // horse-head tile coping
-                roughness = 0.56f, metallic = 0.08f,
+                roughness = 0.53f, metallic = 0.03f,
             ),
             MaterialBucket.WOOD to BucketPalette(
-                stop0 = Rgb.hex(0x5A3928), // dark cedar pillars
-                stop1 = Rgb.hex(0x8C4B32), // warm lacquered railings & lattice
-                stop2 = Rgb.hex(0x70432D), // bridge timber
+                stop0 = Rgb.hex(0x693E2D), // dark cedar pillars
+                stop1 = Rgb.hex(0xB95A39), // warm lacquered railings & lattice
+                stop2 = Rgb.hex(0x815437), // bridge timber
                 stop3 = Rgb.hex(0x634431), // tree trunk bark
                 roughness = 0.68f, metallic = 0.04f,
             ),
             MaterialBucket.FOLIAGE to BucketPalette(
-                stop0 = Rgb.hex(0x69B46E), // sunlit tender leaf
-                stop1 = Rgb.hex(0x478F59), // lush Jiangnan jade
-                stop2 = Rgb.hex(0x2E6D49), // weeping willow deep green
-                stop3 = Rgb.hex(0xEBB1BC), // subtle spring peach-blossom tip
+                stop0 = Rgb.hex(0xA9C957), // sunlit tender leaf
+                stop1 = Rgb.hex(0x419667), // lush Jiangnan jade
+                stop2 = Rgb.hex(0x1D675A), // weeping willow deep green
+                stop3 = Rgb.hex(0xFF8794), // subtle spring peach-blossom tip
                 roughness = 0.80f, metallic = 0.02f,
             ),
             MaterialBucket.GLOW to BucketPalette(
