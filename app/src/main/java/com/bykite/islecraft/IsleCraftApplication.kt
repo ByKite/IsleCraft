@@ -52,10 +52,10 @@ class IsleCraftApplication : Application() {
         initialized = true
     }
 
-    private fun mayMount(): Boolean {
+    private fun mayMount(lowSwap: Boolean = false): Boolean {
         if (startup.admitted) return true
         val info = memoryInfo()
-        return startup.canMount(SystemClock.uptimeMillis(), info.lowMemory, info.availMem - info.threshold)
+        return startup.canMount(SystemClock.uptimeMillis(), info.lowMemory, info.availMem - info.threshold, lowSwap)
     }
 
     internal fun readyForWindow() = initialized && (startup.admitted || foreground.value && mayMount())
@@ -64,8 +64,19 @@ class IsleCraftApplication : Application() {
         val since = SystemClock.uptimeMillis()
         while (true) {
             if (!foreground.value) foreground.first { it }
-            if (mayMount()) break
-            delay(SceneStartup.POLL_MS)
+            val checkSwap = startup.monitorSwap && !startup.admitted
+            val lowSwap = checkSwap && withContext(Dispatchers.IO) {
+                try {
+                    java.io.File("/proc/meminfo").useLines { SceneStartup.lowSwap(it) }
+                } catch (_: java.io.IOException) {
+                    false
+                } catch (_: SecurityException) {
+                    false
+                }
+            }
+            if (!foreground.value) continue
+            if (mayMount(lowSwap)) break
+            delay(if (checkSwap) 750L else SceneStartup.POLL_MS)
         }
         // First use generates just the selected assets. Avoid competing prewarm workers here.
         initializeIsland(prewarm = false)

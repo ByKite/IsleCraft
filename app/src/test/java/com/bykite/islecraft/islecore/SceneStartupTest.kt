@@ -73,6 +73,29 @@ class SceneStartupTest {
         assertTrue(gate.canMount(127_000, true, 0))
     }
 
+    @Test fun ampleRamDoesNotMaskShrinkingSwapDuringBoot() {
+        val gate = SceneStartup(2971 * mb, 120_446)
+        val low = SceneStartup.lowSwap(sequenceOf("SwapTotal: 2282280 kB", "SwapFree: 387192 kB"))
+        assertTrue(low)
+        assertFalse(gate.canMount(128_500, false, 760 * mb, low))
+        assertFalse(gate.canMount(138_500, false, 760 * mb, low))
+        assertFalse(gate.canMount(139_000, false, 760 * mb, false))
+        assertTrue(gate.canMount(141_000, false, 760 * mb, false))
+        assertFalse(SceneStartup.lowSwap(emptySequence()))
+        assertFalse(SceneStartup.lowSwap(sequenceOf("SwapTotal: 0 kB", "SwapFree: 0 kB")))
+        assertFalse(SceneStartup.lowSwap(sequenceOf("SwapTotal: 2282280 kB", "SwapFree: 890000 kB")))
+    }
+
+    @Test fun swapWaitIsBoundedAndPausesWithTheWindow() {
+        val gate = SceneStartup(3411 * mb, 59_511)
+        assertTrue(gate.monitorSwap)
+        assertFalse(SceneStartup(6144 * mb, 59_511).monitorSwap)
+        assertFalse(gate.canMount(90_000, false, free, true))
+        gate.pause()
+        assertFalse(gate.canMount(120_000, false, free, true))
+        assertTrue(gate.canMount(144_000, false, free, true))
+    }
+
     @Test fun memoryDropAfterSdkRegistrationCannotBlockApplicationForever() {
         val gate = SceneStartup()
         assertTrue(gate.canPrewarm(false, free))
