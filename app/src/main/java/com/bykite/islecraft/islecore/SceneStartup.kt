@@ -4,9 +4,14 @@ package com.bykite.islecraft.islecore
 internal class SceneStartup(totalBytes: Long = 0, startedAtMs: Long = 0) {
     // A small device may still have ample free RAM just before the system's spatial
     // compositor starts. Avoid overlapping its first buffers with our 3D surface.
+    // The compositor pressure outlived an eight-second delay at 59.5 s uptime.
+    // Share a boot-relative deadline instead of restarting the delay on each launch.
     private val deferUntil = if (totalBytes in 1..4096L * MIB && startedAtMs < 90_000L)
-        startedAtMs + 8_000L else 0L
+        minOf(90_000L, startedAtMs + 32_000L) else 0L
 
+    // On a 3 GiB device even a healthy first sample can precede the SDK allocation.
+    private val constrained = totalBytes in 1..3200L * MIB
+    private val settleUntil = if (constrained) maxOf(deferUntil, startedAtMs + 8_000L) else deferUntil
     private var waitingSince = -1L
     private var healthySince = -1L
     var admitted = false
@@ -14,7 +19,7 @@ internal class SceneStartup(totalBytes: Long = 0, startedAtMs: Long = 0) {
 
     // Headroom is ActivityManager.availMem minus its low-memory threshold. The SDK
     // itself starts between these checks, so reserve less once it has attached.
-    fun canPrewarm(lowMemory: Boolean, headroom: Long) = deferUntil == 0L && !lowMemory && headroom >= 512L * MIB
+    fun canPrewarm(lowMemory: Boolean, headroom: Long) = settleUntil == 0L && !lowMemory && headroom >= 512L * MIB
 
     fun pause() {
         waitingSince = -1L
@@ -23,16 +28,14 @@ internal class SceneStartup(totalBytes: Long = 0, startedAtMs: Long = 0) {
 
     fun canMount(nowMs: Long, lowMemory: Boolean, headroom: Long): Boolean {
         if (admitted) return true
-        if (nowMs < deferUntil) return false
-        val healthy = !lowMemory && headroom >= 256L * MIB
-        if (!healthy) {
-            if (waitingSince < 0) waitingSince = nowMs
-            healthySince = -1L
-        } else if (healthySince < 0) {
-            healthySince = nowMs
-        }
+        if (nowMs < settleUntil) return false
+        val reserve = if (constrained) 384L else 256L
+        val healthy = !lowMemory && headroom >= reserve * MIB
+        if (waitingSince < 0 && (constrained || !healthy)) waitingSince = nowMs
+        if (!healthy) healthySince = -1L else if (healthySince < 0) healthySince = nowMs
+        val stableMs = if (constrained) 2_000L else POLL_MS
         admitted = waitingSince < 0 || nowMs - waitingSince >= MAX_WAIT_MS ||
-            (healthySince >= 0 && nowMs - healthySince >= POLL_MS)
+            (healthySince >= 0 && nowMs - healthySince >= stableMs)
         return admitted
     }
 

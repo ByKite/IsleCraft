@@ -42,11 +42,35 @@ class SceneStartupTest {
         assertFalse(gate.canPrewarm(false, 849 * mb))
         assertFalse(gate.canMount(61_000,false, 849 * mb))
         assertFalse(gate.canMount(64_000,false, 256 * mb))
-        assertFalse(gate.canMount(66_000,true, 0))
-        assertFalse(gate.canMount(67_000,false, 350 * mb))
-        assertTrue(gate.canMount(67_250,false, 350 * mb))
+        assertFalse(gate.canMount(66_000, false, 873 * mb))
+        assertFalse(gate.canMount(75_000, false, 350 * mb))
+        assertFalse(gate.canMount(90_000, true, 0))
+        assertFalse(gate.canMount(91_000, false, 350 * mb))
+        assertFalse(gate.canMount(91_250, false, 350 * mb))
+        assertTrue(gate.canMount(98_000, false, 350 * mb))
         assertTrue(SceneStartup(6144 * mb, 58_000).canPrewarm(false, free))
-        assertTrue(SceneStartup(3072 * mb, 99_000).canMount(99_001,false, free))
+        assertTrue(SceneStartup(3584 * mb, 99_000).canMount(99_001,false, free))
+    }
+
+    @Test fun bootWaitIsBoundedAndDoesNotRestartForALateLaunch() {
+        val gate = SceneStartup(3584 * mb, 59_511)
+        assertFalse(gate.canMount(67_511, false, 600 * mb))
+        assertFalse(gate.canMount(80_000, false, 600 * mb))
+        assertTrue(gate.canMount(90_000, false, 600 * mb))
+        assertTrue(SceneStartup(4096 * mb, 89_000).canMount(90_000, false, free))
+        assertTrue(SceneStartup(3584 * mb, 0).canMount(32_000, false, free))
+    }
+
+    @Test fun smallDeviceRequiresSustainedHeadroomAfterSpatialStartup() {
+        val gate = SceneStartup(2971 * mb, 114_959)
+        assertFalse(gate.canPrewarm(false, 832 * mb))
+        assertFalse(gate.canMount(115_000, false, 832 * mb))
+        assertFalse(gate.canMount(123_000, false, 500 * mb))
+        assertFalse(gate.canMount(124_000, false, 350 * mb))
+        assertFalse(gate.canMount(124_500, false, 500 * mb))
+        assertFalse(gate.canMount(125_500, false, 500 * mb))
+        assertTrue(gate.canMount(126_500, false, 500 * mb))
+        assertTrue(gate.canMount(127_000, true, 0))
     }
 
     @Test fun memoryDropAfterSdkRegistrationCannotBlockApplicationForever() {
