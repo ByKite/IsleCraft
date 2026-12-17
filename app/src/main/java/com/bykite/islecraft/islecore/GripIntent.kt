@@ -51,25 +51,31 @@ internal class GripIntent(
         val x = if (alongX) step else 0
         val z = if (alongX) 0 else step
         var match: Span? = null
-        for (side in -1..1 step 2) for (forward in 0..1) {
+        // A raised facade can project onto a second row. Only borrow a span
+        // straight ahead of its landing, never across the middle of a roof.
+        val reach = if (grid.get(start.x, 1, start.z) != CellType.EMPTY) 2 else 1
+        for (side in -reach..reach) for (forward in 0..1) {
+            if (side == 0 || (abs(side) == 2 && forward == 0)) continue
             val mid = Moor(start.x + x * forward + z * side, start.z + z * forward + x * side)
             if (mid in canal.bridges || Waterways.alongX(grid, mid) != alongX) continue
             if (match != null) return null
             match = Span(Moor(mid.x - x, mid.z - z), mid, Moor(mid.x + x, mid.z + z),
-                step * projection, forward == 0)
+                step * projection, forward == 0, if (abs(side) == 2) start else null)
         }
         return match
     }
 
     class Span(val from: Moor, private val mid: Moor, private val to: Moor,
-               private val projection: Float, private val startedOverWater: Boolean) {
+               private val projection: Float, private val startedOverWater: Boolean, private val facade: Moor?) {
         fun landing(raw: Moor?, travelCells: Float): Moor? {
             if (raw == null || raw.x !in 0 until IsleSpec.GRID_W || raw.z !in 0 until IsleSpec.GRID_D) return null
             val travel = travelCells / projection
             val x = mid.x - from.x
             val z = mid.z - from.z
             val along = (raw.x - from.x) * x + (raw.z - from.z) * z
-            val drift = abs((raw.x - from.x) * z - (raw.z - from.z) * x)
+            val line = facade ?: from
+            val drift = abs((raw.x - line.x) * z - (raw.z - line.z) * x)
+            if (facade != null && travel < 1.5f) return from
             if (drift > 1 || travel < 0.5f || travel > 3f) return from
             if (travel >= 1.05f && (along == 2 || (startedOverWater && along == 3))) return to
             return if (along in 1..2) mid else from

@@ -34,6 +34,24 @@ class GripIntentTest {
         }
     }
 
+    @Test fun projectedUpperStoreyCrossingNeedsBothABankAndFullTravel() {
+        val lifted = Waterways.bridge(town, bridge, 2)
+        val roof = Moor(3, 1)
+        val grip = GripIntent(lifted, roof, null, false)
+        assertEquals(BANK, grip.choose(0.032f, -0.005f, false))
+        val span = requireNotNull(grip.span)
+        assertEquals(bank, span.from)
+        assertEquals(bank, span.landing(Moor(5, 1), 0.8f))
+        assertEquals(Moor(5, 3), span.landing(Moor(5, 1), 1.85f))
+        assertEquals(Moor(5, 3), span.landing(Moor(5, 2), 1.85f))
+        assertEquals(bank, span.landing(Moor(5, 5), 1.85f))
+        assertEquals(ORBIT, GripIntent(lifted, roof, null, false).choose(-0.032f, 0f, false))
+        assertEquals(ORBIT, GripIntent(lifted, roof, null, false).choose(0.01f, 0.03f, false))
+        val flat = lifted.withCell(3, 1, 1, CellType.EMPTY)
+        assertEquals(ORBIT, GripIntent(flat, roof, null, false).choose(0.032f, 0f, false))
+        assertEquals(ORBIT, GripIntent(lifted, Moor(7, 2), null, false).choose(0.032f, 0f, false))
+    }
+
     @Test fun onlyAnUnambiguousSpanInTheDragDirectionCanCatch() {
         val above = Moor(3, 2)
         assertEquals(ORBIT, GripIntent(town, above, null, false).choose(-0.025f, 0f, false))
